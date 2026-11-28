@@ -58,6 +58,30 @@ Based on your sender country and shipping preference, different access credentia
 ...for **Deutsche Post International**: you need your customer account number (EKP) and API credentials.
 
 
+== Tutorial videos ==
+
+These short videos show the plugin in use. They are in German, with subtitles.
+
+**1. First-time setup**
+
+https://www.youtube.com/watch?v=JChnCENWUlw
+
+**2. Settings**
+
+https://www.youtube.com/watch?v=hEbuYmN7ohg
+
+**3. Creating a label**
+
+https://www.youtube.com/watch?v=QwMpDJMxR7U
+
+**4. Checkout options**
+
+https://www.youtube.com/watch?v=nbeKuhGNH0g
+
+**5. Bulk labels**
+
+https://www.youtube.com/watch?v=LmE3GvKS07A
+
 == Support ==
 
 More detailed instructions on how to set up your store and configure it are consolidated on on the page [here](https://github.com/shadimanna/dhl-logistic-services-for-woocommerce/wiki/Documentation)
@@ -74,6 +98,9 @@ More detailed instructions on how to set up your store and configure it are cons
 5. Blocks Checkout with DHL services.
 
 == Changelog ==
+
+= 4.1.3 =
+* Tweak: Add tutorial videos to the plugin description.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
