@@ -196,6 +196,8 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 
 			$this->define( 'DHL_ENGLISH_REGISTRATION_LINK', 'https://www.dhl.de/en/privatkunden/kundenkonto/registrierung.html' );
 			$this->define( 'DHL_GERMAN_REGISTRATION_LINK', 'https://www.dhl.de/de/privatkunden/kundenkonto/registrierung.html' );
+			$this->define( 'PR_DHL_PAKET_BUSINESS_REGISTRATION_LINK_EN', 'https://www.dhl.de/en/geschaeftskunden/paket/kunde-werden/angebot-dhl-geschaeftskunden-online/onlinevertrag.html?source=woocommerce' );
+			$this->define( 'PR_DHL_PAKET_BUSINESS_REGISTRATION_LINK_DE', 'https://www.dhl.de/de/geschaeftskunden/paket/kunde-werden/angebot-dhl-geschaeftskunden-online/onlinevertrag.html?source=woocommerce' );
 
 		}
 
@@ -541,6 +543,21 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 			$country_code = wc_get_base_location();
 
 			return apply_filters( 'pr_shipping_dhl_base_country', $country_code['country'] );
+		}
+
+		/**
+		 * Get the DHL business customer registration link in the current user's language.
+		 *
+		 * @return string The German link for German user locales, the English link otherwise.
+		 *
+		 * @since 4.1.3
+		 */
+		public function get_business_registration_link() {
+			if ( 0 === strpos( get_user_locale(), 'de' ) ) {
+				return PR_DHL_PAKET_BUSINESS_REGISTRATION_LINK_DE;
+			}
+
+			return PR_DHL_PAKET_BUSINESS_REGISTRATION_LINK_EN;
 		}
 
 		public function get_currency_symbol() {

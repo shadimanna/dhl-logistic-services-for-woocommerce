@@ -21,14 +21,16 @@ if ( ! class_exists( 'PR_DHL_WC_Method_Paket' ) ) :
 
 		/**
 		 * Init and hook in the integration.
+		 *
+		 * @param int $instance_id Shipping method instance ID.
 		 */
 		public function __construct( $instance_id = 0 ) {
 			$this->id           = 'pr_dhl_paket';
 			$this->instance_id  = absint( $instance_id );
 			$this->method_title = esc_html__( 'DHL Paket', 'dhl-for-woocommerce' );
 
-			/* translators: %s: link to request a quote for becoming a DHL business customer */
-			$this->method_description = sprintf( esc_html__( 'Below you will find all functions for controlling, preparing and processing your shipment with DHL Paket. Prerequisite is a valid DHL business customer contract. If you are not yet a DHL business customer, you can request a quote %1$shere%2$s.', 'dhl-for-woocommerce' ), '<a href="https://www.dhl.de/en/geschaeftskunden/paket/kunde-werden/angebot-dhl-geschaeftskunden-online/onlinevertrag.html?source=woocommerce" target="_blank">', '</a>' );
+			/* translators: %1$s: opening tag of the link to request a DHL business customer quote, %2$s: closing link tag */
+			$this->method_description = sprintf( esc_html__( 'Below you will find all functions for controlling, preparing and processing your shipment with DHL Paket. Prerequisite is a valid DHL business customer contract. If you are not yet a DHL business customer, you can request a quote %1$shere%2$s.', 'dhl-for-woocommerce' ), '<a href="' . esc_url( PR_DHL()->get_business_registration_link() ) . '" target="_blank" rel="noopener noreferrer">', '</a>' );
 
 			$this->init();
 		}
