@@ -118,12 +118,13 @@ class PR_DHL_API_Internetmarke {
 	 * failure can never force a second charge — the caller must persist the returned
 	 * voucher before calling download_voucher().
 	 *
-	 * @param  int $order_id   WooCommerce order ID (also sent as the shopOrderId).
-	 * @param  int $product_id Resolved INTERNETMARKE product ID.
+	 * @param  int         $order_id   WooCommerce order ID (also sent as the shopOrderId).
+	 * @param  int         $product_id Resolved INTERNETMARKE product ID.
+	 * @param  string|null $price_list Price list the product was resolved in, the active price list by default.
 	 * @return array { shop_order_id: string, remote_link: string, tracking_number: string }
 	 * @throws Exception       Only when the checkout itself fails (no charge occurred).
 	 */
-	public function purchase_label( $order_id, $product_id ) {
+	public function purchase_label( $order_id, $product_id, $price_list = null ) {
 		$this->validate_configuration();
 		$this->log( 'Purchasing label for order ' . $order_id . ', product ID ' . $product_id . '.' );
 
@@ -132,7 +133,7 @@ class PR_DHL_API_Internetmarke {
 			throw new Exception( esc_html__( 'Could not load the WooCommerce order for INTERNETMARKE label generation.', 'dhl-for-woocommerce' ) );
 		}
 
-		$payload = $this->build_label_payload( $order, $product_id );
+		$payload = $this->build_label_payload( $order, $product_id, $price_list );
 		$result  = $this->client->create_label( $payload );
 
 		$this->log( 'Stamp purchased for order ' . $order_id . '.' );
@@ -204,16 +205,17 @@ class PR_DHL_API_Internetmarke {
 	 * step (walletBalanceNotEnough on an unfunded dev Portokasse). `total` must equal
 	 * the voucher price in euro-cents, so it is looked up per product code.
 	 *
-	 * @param WC_Order $order
-	 * @param int      $product_id Resolved INTERNETMARKE product code.
+	 * @param WC_Order    $order
+	 * @param int         $product_id Resolved INTERNETMARKE product code.
+	 * @param string|null $price_list Price list to take the price from, the active price list by default.
 	 * @return array
 	 */
-	protected function build_label_payload( WC_Order $order, $product_id ) {
+	protected function build_label_payload( WC_Order $order, $product_id, $price_list = null ) {
 		return array(
 			'type'               => self::REQUEST_TYPE,
 			'shopOrderId'        => (string) $order->get_id(),
 			'pageFormatId'       => self::PAGE_FORMAT_ID,
-			'total'              => $this->get_product_price_cents( $product_id ),
+			'total'              => $this->get_product_price_cents( $product_id, $price_list ),
 			'createManifest'     => false,
 			'createShippingList' => '0',
 			'dpi'                => 'DPI300',
@@ -237,28 +239,37 @@ class PR_DHL_API_Internetmarke {
 	}
 
 	/**
-	 * Get the Deutsche Post price list that is valid at the given time.
+	 * Get the Deutsche Post price list that is valid at the given time (Europe/Berlin).
 	 *
-	 * PPL v5.90 applies until 2026-12-31 23:59:59 and PPL 61 from 2027-01-01 00:00:00,
-	 * Europe/Berlin time. The `pr_dhl_internetmarke_ppl61_valid_from` filter moves the
-	 * PPL 61 start (a date string read in Europe/Berlin time), so it can be tested early.
-	 * Every INTERNETMARKE price and product lookup goes through this method.
+	 * @since 4.1.3
 	 *
 	 * @param DateTimeInterface|null $now The time to check, the current time by default.
 	 * @return string One of the PRICE_LIST_* constants.
 	 */
 	public static function get_active_price_list( $now = null ) {
-		$timezone   = new DateTimeZone( self::PRICE_LIST_TIMEZONE );
+		$timezone = new DateTimeZone( self::PRICE_LIST_TIMEZONE );
+
+		/**
+		 * Filters when PPL 61 replaces PPL v5.90, for example to test PPL 61 before January.
+		 *
+		 * @since 4.1.3
+		 *
+		 * @param string|DateTimeInterface $valid_from PPL 61 start, a date string read in Europe/Berlin time.
+		 */
 		$valid_from = apply_filters( 'pr_dhl_internetmarke_ppl61_valid_from', self::PPL61_VALID_FROM );
 
-		if ( ! is_string( $valid_from ) || '' === trim( $valid_from ) ) {
-			$valid_from = self::PPL61_VALID_FROM;
-		}
+		if ( $valid_from instanceof DateTimeInterface ) {
+			$switch = $valid_from;
+		} else {
+			if ( ! is_string( $valid_from ) || '' === trim( $valid_from ) ) {
+				$valid_from = self::PPL61_VALID_FROM;
+			}
 
-		try {
-			$switch = new DateTimeImmutable( $valid_from, $timezone );
-		} catch ( Exception $e ) {
-			$switch = new DateTimeImmutable( self::PPL61_VALID_FROM, $timezone );
+			try {
+				$switch = new DateTimeImmutable( $valid_from, $timezone );
+			} catch ( Exception $e ) {
+				$switch = new DateTimeImmutable( self::PPL61_VALID_FROM, $timezone );
+			}
 		}
 
 		if ( ! $now instanceof DateTimeInterface ) {
@@ -269,16 +280,14 @@ class PR_DHL_API_Internetmarke {
 	}
 
 	/**
-	 * Voucher prices in euro-cents per INTERNETMARKE product code, for one price list.
+	 * Voucher prices in euro-cents per product code (ppl_v590_PARTNER, 20261116_PARTNER_PPL61).
 	 *
-	 * Prices from the official Deutsche Post product price lists (ppl_v590_PARTNER and
-	 * 20261116_PARTNER_PPL61), covering the approved product scope. `total` is validated
-	 * by the API on checkout, so these must match the price list that is valid that day.
+	 * @since 4.1.3
 	 *
 	 * @param string|null $price_list One of the PRICE_LIST_* constants, the active price list by default.
 	 * @return array Product code => price in euro-cents.
 	 */
-	public static function get_price_table( $price_list = null ) {
+	private static function get_price_table( $price_list = null ) {
 		$tables = array(
 			self::PRICE_LIST_V590  => array(
 				11    => 110,
@@ -332,22 +341,21 @@ class PR_DHL_API_Internetmarke {
 			),
 		);
 
-		if ( null === $price_list ) {
-			$price_list = self::get_active_price_list();
-		}
+		$price_list = $price_list ?? self::get_active_price_list();
 
-		return isset( $tables[ $price_list ] ) ? $tables[ $price_list ] : array();
+		return $tables[ $price_list ] ?? array();
 	}
 
 	/**
-	 * Voucher price in euro-cents for a resolved INTERNETMARKE product code, from the active price list.
+	 * Voucher price in euro-cents for a resolved INTERNETMARKE product code.
 	 *
-	 * @param  int $product_id Resolved INTERNETMARKE product code.
-	 * @return int             Price in euro-cents.
-	 * @throws Exception       If no price is configured for the product.
+	 * @param  int         $product_id Resolved INTERNETMARKE product code.
+	 * @param  string|null $price_list Price list to use, the active price list by default.
+	 * @return int                     Price in euro-cents.
+	 * @throws Exception               If no price is configured for the product.
 	 */
-	protected function get_product_price_cents( $product_id ) {
-		$prices = self::get_price_table();
+	protected function get_product_price_cents( $product_id, $price_list = null ) {
+		$prices = self::get_price_table( $price_list );
 
 		$id = (int) $product_id;
 

@@ -49,18 +49,14 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 		}
         
 		/**
-		 * Base products per Deutsche Post price list.
+		 * Base products per Deutsche Post price list (ppl_v590_PARTNER, 20261116_PARTNER_PPL61), approved scope only.
 		 *
-		 * Derived from the Deutsche Post product price lists (ppl_v590_PARTNER and
-		 * 20261116_PARTNER_PPL61), approved scope only. Each base product has its display
-		 * name, its group in the dropdown, the services it allows and the INTERNETMARKE
-		 * product ID per service variant. Warensendung has no registered-mail variants and
-		 * international products only have EINSCHREIBEN in the approved scope.
+		 * @since 4.1.3
 		 *
 		 * @param string|null $price_list One of the PR_DHL_API_Internetmarke::PRICE_LIST_* constants, the active price list by default.
 		 * @return array Product key => array( name, group, services, variants ).
 		 */
-		public static function get_product_table( $price_list = null ) {
+		private static function get_product_table( $price_list = null ) {
 			$domestic_services = array( 'einschreiben_einwurf', 'einschreiben', 'rueckschein' );
 
 			$v590 = array(
@@ -172,25 +168,29 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 				PR_DHL_API_Internetmarke::PRICE_LIST_PPL61 => $ppl61,
 			);
 
-			if ( null === $price_list ) {
-				$price_list = PR_DHL_API_Internetmarke::get_active_price_list();
-			}
+			$price_list = $price_list ?? PR_DHL_API_Internetmarke::get_active_price_list();
 
-			return isset( $tables[ $price_list ] ) ? $tables[ $price_list ] : array();
+			return $tables[ $price_list ] ?? array();
 		}
 
 		/**
 		 * Find a base product in any price list, the active one first.
 		 *
-		 * Used to show the product an existing label was bought with after it left the price list.
+		 * @since 4.1.3
 		 *
 		 * @param string $product_key Base product key.
 		 * @return array|null The product entry, or null if no price list has it.
 		 */
-		protected static function find_product_in_any_price_list( $product_key ) {
-			$active = PR_DHL_API_Internetmarke::get_active_price_list();
+		private static function find_product_in_any_price_list( $product_key ) {
+			$price_lists = array_unique(
+				array(
+					PR_DHL_API_Internetmarke::get_active_price_list(),
+					PR_DHL_API_Internetmarke::PRICE_LIST_PPL61,
+					PR_DHL_API_Internetmarke::PRICE_LIST_V590,
+				)
+			);
 
-			foreach ( array( $active, PR_DHL_API_Internetmarke::PRICE_LIST_PPL61, PR_DHL_API_Internetmarke::PRICE_LIST_V590 ) as $price_list ) {
+			foreach ( $price_lists as $price_list ) {
 				$table = self::get_product_table( $price_list );
 
 				if ( isset( $table[ $product_key ] ) ) {
@@ -199,6 +199,25 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 			}
 
 			return null;
+		}
+
+		/**
+		 * Get the product that replaces a product no longer in the active price list.
+		 *
+		 * PPL 61 Maxibrief (31) covers up to 2000 g, so it replaces "Maxibrief bis 2000 g" (41).
+		 * Products without a replacement in the same group return an empty string.
+		 *
+		 * @since 4.1.3
+		 *
+		 * @param string $product_key Base product key that left the active price list.
+		 * @return string Replacement product key, or '' when the merchant has to choose.
+		 */
+		private static function get_replacement_product( $product_key ) {
+			$replacements = array( '41' => '31' );
+			$table        = self::get_product_table();
+			$replacement  = $replacements[ $product_key ] ?? '';
+
+			return isset( $table[ $replacement ] ) ? $replacement : '';
 		}
 
 		/**
@@ -234,19 +253,19 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 		}
 
 		/**
-		 * Resolve a product key + selected services to the actual INTERNETMARKE product ID
-		 * in the active price list.
+		 * Resolve a product key + selected services to the actual INTERNETMARKE product ID.
 		 *
 		 * Rules (from approved spreadsheet):
 		 * - EINSCHREIBEN EINWURF is mutually exclusive with EINSCHREIBEN.
 		 * - RÜCKSCHEIN is only valid together with EINSCHREIBEN (not with EINWURF).
 		 *
-		 * @param  string   $product_key  Key from get_base_products().
-		 * @param  string[] $services     Selected service keys.
-		 * @return int|null               INTERNETMARKE product ID, or null if the product is not in the active price list or the combination is invalid.
+		 * @param  string      $product_key Key from get_base_products().
+		 * @param  string[]    $services    Selected service keys.
+		 * @param  string|null $price_list  Price list to resolve in, the active price list by default.
+		 * @return int|null                 INTERNETMARKE product ID, or null if the product is not in the price list or the combination is invalid.
 		 */
-		public static function resolve_product_id( $product_key, array $services ) {
-			$table = self::get_product_table();
+		public static function resolve_product_id( $product_key, array $services, $price_list = null ) {
+			$table = self::get_product_table( $price_list );
 
 			if ( ! isset( $table[ $product_key ] ) ) {
 				return null;
@@ -412,17 +431,24 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 			// alter what has already been paid for; deleting the label unlocks it again.
 			$is_disabled = ( $has_label || $is_pending ) ? 'disabled' : '';
 
-			$product_table = self::get_product_table();
+			$product_table   = self::get_product_table();
+			$retired_product = '';
 
 			// A product that left the price list stays visible on orders that already have a
-			// stamp for it; orders without a stamp fall back to the default product.
+			// stamp for it; orders without a stamp move to its replacement or ask for a choice.
 			if ( ! isset( $product_table[ $selected_product ] ) ) {
 				$saved_product = self::find_product_in_any_price_list( $selected_product );
 
-				if ( $is_disabled && $saved_product ) {
-					$product_table[ $selected_product ] = $saved_product;
+				if ( $is_disabled ) {
+					$product_table[ $selected_product ] = $saved_product ?? array(
+						'name'     => $selected_product,
+						'group'    => 'domestic',
+						'services' => $saved_services,
+						'variants' => array(),
+					);
 				} else {
-					$selected_product = '11';
+					$retired_product  = $saved_product['name'] ?? $selected_product;
+					$selected_product = self::get_replacement_product( $selected_product );
 				}
 			}
 
@@ -481,6 +507,9 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 					<p class="form-field">
 						<label for="pr_dhl_im_product"><?php esc_html_e( 'Product selected:', 'dhl-for-woocommerce' ); ?></label>
 						<select id="pr_dhl_im_product" name="pr_dhl_im_product" <?php echo esc_attr( $is_disabled ); ?>>
+							<?php if ( '' === $selected_product ) : ?>
+								<option value="" selected><?php esc_html_e( 'Choose a product', 'dhl-for-woocommerce' ); ?></option>
+							<?php endif; ?>
 							<optgroup label="<?php esc_attr_e( 'Domestic', 'dhl-for-woocommerce' ); ?>">
 								<?php foreach ( $domestic_products as $key ) : ?>
 									<?php if ( isset( $base_products[ $key ] ) ) : ?>
@@ -501,6 +530,14 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 							</optgroup>
 						</select>
 					</p>
+					<?php if ( '' !== $retired_product ) : ?>
+						<p class="im-retired-product-notice">
+							<?php
+							/* translators: %s: Deutsche Post product name saved on the order. */
+							echo esc_html( sprintf( __( '"%s" is no longer in the Deutsche Post price list. Please check the product before you generate the label.', 'dhl-for-woocommerce' ), $retired_product ) );
+							?>
+						</p>
+					<?php endif; ?>
 				</div>
 
 				<div class="shipment-dhl-row-container shipment-im-row-services" id="im-services-container">
@@ -589,8 +626,11 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 		/**
 		 * Persist selected product and services when the order is saved via the standard form.
 		 *
-		 * @param int          $post_id
-		 * @param WP_Post|null $post
+		 * Orders with a bought stamp keep their saved selection: the locked fields are not
+		 * posted, and the selection is the only record of what was bought.
+		 *
+		 * @param int          $post_id Order ID.
+		 * @param WP_Post|null $post    Post object, unused.
 		 */
 		public function save_meta_box( $post_id, $post = null ) {
 			if ( empty( $_POST[ self::NONCE_FIELD ] ) ) {
@@ -603,6 +643,11 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 			}
 
 			if ( ! current_user_can( 'edit_shop_orders' ) ) {
+				return;
+			}
+
+			$voucher = $this->get_label_voucher( $post_id );
+			if ( ! empty( $this->get_label_tracking( $post_id ) ) || ! empty( $voucher['shop_order_id'] ) ) {
 				return;
 			}
 
@@ -630,6 +675,9 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 		/**
 		 * AJAX handler: save selections and attempt label generation via the Internetmarke API.
 		 * Follows the same error-handling pattern as PR_DHL_WC_Order::save_meta_box_ajax().
+		 * The price list is picked once per request, so the product and its price always come from the same list.
+		 *
+		 * @return void
 		 */
 		public function generate_label_ajax() {
 			$this->begin_output_capture();
@@ -657,27 +705,32 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 				? $label_items['pr_dhl_im_services']
 				: array();
 
-			// Resolve product + services to the canonical INTERNETMARKE product ID.
-			$product_id = self::resolve_product_id( $product_key, $services );
+			$voucher    = $this->get_label_voucher( $order_id );
+			$price_list = PR_DHL_API_Internetmarke::get_active_price_list();
+			$product_id = null;
 
-			if ( null === $product_id ) {
-				$this->send_json_response(
-					array(
-						'error' => esc_html__( 'Invalid product / service combination. Please check your selection.', 'dhl-for-woocommerce' ),
-					)
-				);
-				wp_die();
+			// Recovering a bought stamp needs no product, so it also works after the product left the price list.
+			if ( empty( $voucher['shop_order_id'] ) ) {
+				$product_id = self::resolve_product_id( $product_key, $services, $price_list );
+
+				if ( null === $product_id ) {
+					$error = null === self::find_product_in_any_price_list( $product_key )
+						? __( 'Invalid product / service combination. Please check your selection.', 'dhl-for-woocommerce' )
+						: __( 'This product is no longer in the Deutsche Post price list. Please reload the order and choose another product.', 'dhl-for-woocommerce' );
+
+					$this->send_json_response( array( 'error' => esc_html( $error ) ) );
+					wp_die();
+				}
 			}
 
 			try {
-				$im_api  = new PR_DHL_API_Internetmarke();
-				$voucher = $this->get_label_voucher( $order_id );
+				$im_api = new PR_DHL_API_Internetmarke();
 
 				if ( empty( $voucher['shop_order_id'] ) ) {
 					// First attempt: buy the stamp (this debits the Portokasse wallet) and
 					// persist the voucher immediately, before downloading, so a later
 					// download failure can never trigger a second charge.
-					$voucher = $im_api->purchase_label( $order_id, $product_id );
+					$voucher = $im_api->purchase_label( $order_id, $product_id, $price_list );
 					$this->save_label_voucher( $order_id, $voucher );
 				} else {
 					// A charge is already recorded for this order. Never purchase again —
