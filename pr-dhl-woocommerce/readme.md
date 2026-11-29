@@ -7,7 +7,7 @@ Requires PHP: 7.4
 Requires at least: 6.8
 Tested up to: 7.1
 WC requires at least: 10.7
-WC tested up to: 11.1
+WC tested up to: 11.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -66,6 +66,9 @@ More detailed instructions on how to set up your store and configure it are cons
 * A “Google Maps API Key” is required if you wish to display DHL locations on a map for your customers.
 
 == Changelog ==
+
+= 4.1.3 =
+* Tweak: WooCommerce 11.3 compatibility.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
