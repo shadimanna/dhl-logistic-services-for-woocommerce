@@ -49,52 +49,175 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 		}
         
 		/**
-		 * Base products shown in the dropdown.
+		 * Base products per Deutsche Post price list.
 		 *
-		 * Derived from the Deutsche Post `ppl_v590_PARTNER` product list — yellow-highlighted
-		 * rows only, confirmed by task owner. The yellow subset covers:
+		 * Derived from the Deutsche Post product price lists (ppl_v590_PARTNER and
+		 * 20261116_PARTNER_PPL61), approved scope only. Each base product has its display
+		 * name, its group in the dropdown, the services it allows and the INTERNETMARKE
+		 * product ID per service variant. Warensendung has no registered-mail variants and
+		 * international products only have EINSCHREIBEN in the approved scope.
 		 *
-		 * @return array
+		 * @param string|null $price_list One of the PR_DHL_API_Internetmarke::PRICE_LIST_* constants, the active price list by default.
+		 * @return array Product key => array( name, group, services, variants ).
 		 */
-		public static function get_base_products() {
-			return array(
-				// Domestic letter products
-				'11'    => 'Kompaktbrief',
-				'21'    => 'Großbrief',
-				'31'    => 'Maxibrief',
-				'41'    => 'Maxibrief bis 2000 g + Zusatzentgelt MBf',
-				'290'   => 'Warensendung',
-				'331'   => 'Warensendung 2.000 + Gewichtszuschlag',
-				// International letter products
-				'10011' => 'Kompaktbrief Intern. GK',
-				'10051' => 'Großbrief Intern. GK',
-				'10071' => 'Maxibrief Intern. bis 1.000g GK',
-				'10091' => 'Maxibrief Intern. bis 2.000g GK',
+		public static function get_product_table( $price_list = null ) {
+			$domestic_services = array( 'einschreiben_einwurf', 'einschreiben', 'rueckschein' );
+
+			$v590 = array(
+				'11'    => array(
+					'name'     => 'Kompaktbrief',
+					'group'    => 'domestic',
+					'services' => $domestic_services,
+					'variants' => array(
+						'none'         => 11,
+						'einwurf'      => 1012,
+						'einschreiben' => 1017,
+						'rueckschein'  => 1018,
+					),
+				),
+				'21'    => array(
+					'name'     => 'Großbrief',
+					'group'    => 'domestic',
+					'services' => $domestic_services,
+					'variants' => array(
+						'none'         => 21,
+						'einwurf'      => 1022,
+						'einschreiben' => 1027,
+						'rueckschein'  => 1028,
+					),
+				),
+				'31'    => array(
+					'name'     => 'Maxibrief',
+					'group'    => 'domestic',
+					'services' => $domestic_services,
+					'variants' => array(
+						'none'         => 31,
+						'einwurf'      => 1032,
+						'einschreiben' => 1037,
+						'rueckschein'  => 1038,
+					),
+				),
+				'41'    => array(
+					'name'     => 'Maxibrief bis 2000 g + Zusatzentgelt MBf',
+					'group'    => 'domestic',
+					'services' => $domestic_services,
+					'variants' => array(
+						'none'         => 41,
+						'einwurf'      => 1042,
+						'einschreiben' => 1047,
+						'rueckschein'  => 1048,
+					),
+				),
+				'290'   => array(
+					'name'     => 'Warensendung',
+					'group'    => 'domestic',
+					'services' => array(),
+					'variants' => array(
+						'none' => 290,
+					),
+				),
+				'331'   => array(
+					'name'     => 'Warensendung 2.000 + Gewichtszuschlag',
+					'group'    => 'domestic',
+					'services' => array(),
+					'variants' => array(
+						'none' => 331,
+					),
+				),
+				'10011' => array(
+					'name'     => 'Kompaktbrief Intern. GK',
+					'group'    => 'international',
+					'services' => array( 'einschreiben' ),
+					'variants' => array(
+						'none'         => 10011,
+						'einschreiben' => 11016,
+					),
+				),
+				'10051' => array(
+					'name'     => 'Großbrief Intern. GK',
+					'group'    => 'international',
+					'services' => array( 'einschreiben' ),
+					'variants' => array(
+						'none'         => 10051,
+						'einschreiben' => 11056,
+					),
+				),
+				'10071' => array(
+					'name'     => 'Maxibrief Intern. bis 1.000g GK',
+					'group'    => 'international',
+					'services' => array( 'einschreiben' ),
+					'variants' => array(
+						'none'         => 10071,
+						'einschreiben' => 11076,
+					),
+				),
+				'10091' => array(
+					'name'     => 'Maxibrief Intern. bis 2.000g GK',
+					'group'    => 'international',
+					'services' => array( 'einschreiben' ),
+					'variants' => array(
+						'none'         => 10091,
+						'einschreiben' => 11096,
+					),
+				),
 			);
+
+			$ppl61 = $v590;
+			unset( $ppl61['41'], $ppl61['10091'] );
+			$ppl61['10051']['name'] = 'Midibrief Intern. GK';
+			$ppl61['10071']['name'] = 'Großbrief Intern. bis 1.000g GK';
+
+			$tables = array(
+				PR_DHL_API_Internetmarke::PRICE_LIST_V590  => $v590,
+				PR_DHL_API_Internetmarke::PRICE_LIST_PPL61 => $ppl61,
+			);
+
+			if ( null === $price_list ) {
+				$price_list = PR_DHL_API_Internetmarke::get_active_price_list();
+			}
+
+			return isset( $tables[ $price_list ] ) ? $tables[ $price_list ] : array();
 		}
 
 		/**
-		 * Services available per base product (drives checkbox visibility).
+		 * Find a base product in any price list, the active one first.
+		 *
+		 * Used to show the product an existing label was bought with after it left the price list.
+		 *
+		 * @param string $product_key Base product key.
+		 * @return array|null The product entry, or null if no price list has it.
+		 */
+		protected static function find_product_in_any_price_list( $product_key ) {
+			$active = PR_DHL_API_Internetmarke::get_active_price_list();
+
+			foreach ( array( $active, PR_DHL_API_Internetmarke::PRICE_LIST_PPL61, PR_DHL_API_Internetmarke::PRICE_LIST_V590 ) as $price_list ) {
+				$table = self::get_product_table( $price_list );
+
+				if ( isset( $table[ $product_key ] ) ) {
+					return $table[ $product_key ];
+				}
+			}
+
+			return null;
+		}
+
+		/**
+		 * Base products shown in the dropdown for the active price list.
+		 *
+		 * @return array Product key => display name.
+		 */
+		public static function get_base_products() {
+			return wp_list_pluck( self::get_product_table(), 'name' );
+		}
+
+		/**
+		 * Services available per base product in the active price list (drives checkbox visibility).
 		 * Service keys are internal identifiers; display labels use original Deutsche Post naming.
 		 *
 		 * @return array  product-key => string[] service keys
 		 */
 		public static function get_product_services_map() {
-			return array(
-				// Domestic — EINSCHREIBEN EINWURF, EINSCHREIBEN, RÜCKSCHEIN
-				'11'    => array( 'einschreiben_einwurf', 'einschreiben', 'rueckschein' ),
-				'21'    => array( 'einschreiben_einwurf', 'einschreiben', 'rueckschein' ),
-				'31'    => array( 'einschreiben_einwurf', 'einschreiben', 'rueckschein' ),
-				'41'    => array( 'einschreiben_einwurf', 'einschreiben', 'rueckschein' ),
-				// Warensendung products have no registered-mail variants in the approved list.
-				'290'   => array(),
-				'331'   => array(),
-				// International — EINSCHREIBEN only (no EINWURF or RÜCKSCHEIN variants in the approved list).
-				'10011' => array( 'einschreiben' ),
-				'10051' => array( 'einschreiben' ),
-				'10071' => array( 'einschreiben' ),
-				'10091' => array( 'einschreiben' ),
-			);
+			return wp_list_pluck( self::get_product_table(), 'services' );
 		}
 
 		/**
@@ -111,7 +234,8 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 		}
 
 		/**
-		 * Resolve a product key + selected services to the actual INTERNETMARKE product ID.
+		 * Resolve a product key + selected services to the actual INTERNETMARKE product ID
+		 * in the active price list.
 		 *
 		 * Rules (from approved spreadsheet):
 		 * - EINSCHREIBEN EINWURF is mutually exclusive with EINSCHREIBEN.
@@ -119,55 +243,20 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 		 *
 		 * @param  string   $product_key  Key from get_base_products().
 		 * @param  string[] $services     Selected service keys.
-		 * @return int|null               INTERNETMARKE product ID, or null if the combination is invalid.
+		 * @return int|null               INTERNETMARKE product ID, or null if the product is not in the active price list or the combination is invalid.
 		 */
 		public static function resolve_product_id( $product_key, array $services ) {
-			// product-key => variant-key => product_id
-			$map = array(
-				'11'    => array(
-					'none'         => 11,
-					'einwurf'      => 1012,
-					'einschreiben' => 1017,
-					'rueckschein'  => 1018,
-				),
-				'21'    => array(
-					'none'         => 21,
-					'einwurf'      => 1022,
-					'einschreiben' => 1027,
-					'rueckschein'  => 1028,
-				),
-				'31'    => array(
-					'none'         => 31,
-					'einwurf'      => 1032,
-					'einschreiben' => 1037,
-					'rueckschein'  => 1038,
-				),
-				'41'    => array(
-					'none'         => 41,
-					'einwurf'      => 1042,
-					'einschreiben' => 1047,
-					'rueckschein'  => 1048,
-				),
-				'290'   => array( 'none' => 290 ),
-				'331'   => array( 'none' => 331 ),
-				'10011' => array( 'none' => 10011, 'einschreiben' => 11016 ),
-				'10051' => array( 'none' => 10051, 'einschreiben' => 11056 ),
-				'10071' => array( 'none' => 10071, 'einschreiben' => 11076 ),
-				'10091' => array( 'none' => 10091, 'einschreiben' => 11096 ),
-			);
+			$table = self::get_product_table();
 
-			if ( ! isset( $map[ $product_key ] ) ) {
+			if ( ! isset( $table[ $product_key ] ) ) {
 				return null;
 			}
 
 			// Only honor services allowed for this product; client-side visibility is
 			// not authoritative, so a crafted request cannot force an invalid combination.
-			$allowed  = self::get_product_services_map();
-			$services = isset( $allowed[ $product_key ] )
-				? array_values( array_intersect( $services, $allowed[ $product_key ] ) )
-				: array();
+			$services = array_values( array_intersect( $services, $table[ $product_key ]['services'] ) );
 
-			$variants         = $map[ $product_key ];
+			$variants         = $table[ $product_key ]['variants'];
 			$has_einwurf      = in_array( 'einschreiben_einwurf', $services, true );
 			$has_einschreiben = in_array( 'einschreiben', $services, true );
 			$has_rueckschein  = in_array( 'rueckschein', $services, true );
@@ -323,12 +412,26 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 			// alter what has already been paid for; deleting the label unlocks it again.
 			$is_disabled = ( $has_label || $is_pending ) ? 'disabled' : '';
 
-			$base_products = self::get_base_products();
-			$services_map  = self::get_product_services_map();
+			$product_table = self::get_product_table();
+
+			// A product that left the price list stays visible on orders that already have a
+			// stamp for it; orders without a stamp fall back to the default product.
+			if ( ! isset( $product_table[ $selected_product ] ) ) {
+				$saved_product = self::find_product_in_any_price_list( $selected_product );
+
+				if ( $is_disabled && $saved_product ) {
+					$product_table[ $selected_product ] = $saved_product;
+				} else {
+					$selected_product = '11';
+				}
+			}
+
+			$base_products  = wp_list_pluck( $product_table, 'name' );
+			$services_map   = wp_list_pluck( $product_table, 'services' );
 			$service_labels = self::get_service_labels();
 
-			$domestic_products = array( '11', '21', '31', '41', '290', '331' );
-			$intl_products     = array( '10011', '10051', '10071', '10091' );
+			$domestic_products = array_keys( wp_list_filter( $product_table, array( 'group' => 'domestic' ) ) );
+			$intl_products     = array_keys( wp_list_filter( $product_table, array( 'group' => 'international' ) ) );
 
 			// Build button HTML in PHP — same pattern as Paket metabox — so the JS
 			// success handler can inject pre-translated strings without string literals in JS.

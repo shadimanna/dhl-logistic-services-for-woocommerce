@@ -32,6 +32,14 @@ class PR_DHL_API_Internetmarke {
 	 */
 	const PAGE_FORMAT_ID = 1;
 
+	/**
+	 * Deutsche Post product price lists (PPL) and the moment PPL 61 replaces PPL v5.90.
+	 */
+	const PRICE_LIST_V590     = 'v590';
+	const PRICE_LIST_PPL61    = 'ppl61';
+	const PPL61_VALID_FROM    = '2027-01-01 00:00:00';
+	const PRICE_LIST_TIMEZONE = 'Europe/Berlin';
+
 	protected $driver;
 
 	protected $auth;
@@ -229,27 +237,117 @@ class PR_DHL_API_Internetmarke {
 	}
 
 	/**
-	 * Voucher price in euro-cents for a resolved INTERNETMARKE product code.
+	 * Get the Deutsche Post price list that is valid at the given time.
 	 *
-	 * Prices taken from the official Deutsche Post product price list (ppl_v590_PARTNER),
-	 * covering the approved product scope. `total` is validated by the API on checkout,
-	 * so these must stay in sync with the current PPL — ideally synced from the catalog
-	 * API in a follow-up rather than hard-coded.
+	 * PPL v5.90 applies until 2026-12-31 23:59:59 and PPL 61 from 2027-01-01 00:00:00,
+	 * Europe/Berlin time. The `pr_dhl_internetmarke_ppl61_valid_from` filter moves the
+	 * PPL 61 start (a date string read in Europe/Berlin time), so it can be tested early.
+	 * Every INTERNETMARKE price and product lookup goes through this method.
+	 *
+	 * @param DateTimeInterface|null $now The time to check, the current time by default.
+	 * @return string One of the PRICE_LIST_* constants.
+	 */
+	public static function get_active_price_list( $now = null ) {
+		$timezone   = new DateTimeZone( self::PRICE_LIST_TIMEZONE );
+		$valid_from = apply_filters( 'pr_dhl_internetmarke_ppl61_valid_from', self::PPL61_VALID_FROM );
+
+		if ( ! is_string( $valid_from ) || '' === trim( $valid_from ) ) {
+			$valid_from = self::PPL61_VALID_FROM;
+		}
+
+		try {
+			$switch = new DateTimeImmutable( $valid_from, $timezone );
+		} catch ( Exception $e ) {
+			$switch = new DateTimeImmutable( self::PPL61_VALID_FROM, $timezone );
+		}
+
+		if ( ! $now instanceof DateTimeInterface ) {
+			$now = new DateTimeImmutable( 'now', $timezone );
+		}
+
+		return $now >= $switch ? self::PRICE_LIST_PPL61 : self::PRICE_LIST_V590;
+	}
+
+	/**
+	 * Voucher prices in euro-cents per INTERNETMARKE product code, for one price list.
+	 *
+	 * Prices from the official Deutsche Post product price lists (ppl_v590_PARTNER and
+	 * 20261116_PARTNER_PPL61), covering the approved product scope. `total` is validated
+	 * by the API on checkout, so these must match the price list that is valid that day.
+	 *
+	 * @param string|null $price_list One of the PRICE_LIST_* constants, the active price list by default.
+	 * @return array Product code => price in euro-cents.
+	 */
+	public static function get_price_table( $price_list = null ) {
+		$tables = array(
+			self::PRICE_LIST_V590  => array(
+				11    => 110,
+				21    => 180,
+				31    => 290,
+				41    => 510,
+				290   => 270,
+				331   => 355,
+				1012  => 345,
+				1017  => 375,
+				1018  => 595,
+				1022  => 415,
+				1027  => 445,
+				1028  => 665,
+				1032  => 525,
+				1037  => 555,
+				1038  => 775,
+				1042  => 745,
+				1047  => 775,
+				1048  => 995,
+				10011 => 180,
+				10051 => 330,
+				10071 => 650,
+				10091 => 1700,
+				11016 => 550,
+				11056 => 700,
+				11076 => 1020,
+				11096 => 2070,
+			),
+			self::PRICE_LIST_PPL61 => array(
+				11    => 125,
+				21    => 235,
+				31    => 500,
+				290   => 310,
+				331   => 400,
+				1012  => 360,
+				1017  => 390,
+				1018  => 610,
+				1022  => 470,
+				1027  => 500,
+				1028  => 720,
+				1032  => 735,
+				1037  => 765,
+				1038  => 985,
+				10011 => 210,
+				10051 => 380,
+				10071 => 680,
+				11016 => 605,
+				11056 => 775,
+				11076 => 1075,
+			),
+		);
+
+		if ( null === $price_list ) {
+			$price_list = self::get_active_price_list();
+		}
+
+		return isset( $tables[ $price_list ] ) ? $tables[ $price_list ] : array();
+	}
+
+	/**
+	 * Voucher price in euro-cents for a resolved INTERNETMARKE product code, from the active price list.
 	 *
 	 * @param  int $product_id Resolved INTERNETMARKE product code.
 	 * @return int             Price in euro-cents.
 	 * @throws Exception       If no price is configured for the product.
 	 */
 	protected function get_product_price_cents( $product_id ) {
-		static $prices = array(
-			11    => 110,  21    => 180,  31    => 290,  41    => 510,  290   => 270,  331   => 355,
-			1012  => 345,  1017  => 375,  1018  => 595,
-			1022  => 415,  1027  => 445,  1028  => 665,
-			1032  => 525,  1037  => 555,  1038  => 775,
-			1042  => 745,  1047  => 775,  1048  => 995,
-			10011 => 180,  10051 => 330,  10071 => 650,  10091 => 1700,
-			11016 => 550,  11056 => 700,  11076 => 1020, 11096 => 2070,
-		);
+		$prices = self::get_price_table();
 
 		$id = (int) $product_id;
 
