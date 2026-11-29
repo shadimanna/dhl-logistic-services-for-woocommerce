@@ -549,6 +549,8 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 		 * Get the DHL business customer registration link in the current user's language.
 		 *
 		 * @return string The German link for German user locales, the English link otherwise.
+		 *
+		 * @since 4.1.3
 		 */
 		public function get_business_registration_link() {
 			if ( 0 === strpos( get_user_locale(), 'de' ) ) {
