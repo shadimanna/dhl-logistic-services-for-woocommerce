@@ -44,6 +44,9 @@ export const Block = ({ checkoutExtensionData }) => {
         }
     }, [isLockerOrBranch]);
 
+    // The same condition as is_preferredservice_enabled() on the server: without an enabled service there is nothing to offer.
+    const isPreferredServiceEnabled = dhlSettings?.preferred_day || dhlSettings?.preferred_location || dhlSettings?.preferred_neighbour;
+
     // Determine availability of location and neighbor options
     const locationAvailable = dhlSettings?.preferred_location;
     const neighborAvailable = dhlSettings?.preferred_neighbour;
@@ -81,6 +84,7 @@ export const Block = ({ checkoutExtensionData }) => {
         latestRequest.current++;
         // Check if shippingAddress is valid
         if (
+            !isPreferredServiceEnabled ||
             !shippingAddress ||
             shippingAddress.country !== 'DE' ||
             !shippingAddress.city ||
@@ -115,7 +119,7 @@ export const Block = ({ checkoutExtensionData }) => {
         // clear timer if user keeps typing.
         return () => clearTimeout(debounceTimer.current);
 
-    }, [shippingAddress, selectedShippingMethods, selectedPaymentMethod]);
+    }, [shippingAddress, selectedShippingMethods, selectedPaymentMethod, isPreferredServiceEnabled]);
 
     const fetchPreferredDays = (data) => {
         const requestId = ++latestRequest.current;
@@ -255,6 +259,10 @@ export const Block = ({ checkoutExtensionData }) => {
                 key,
             };
         });
+    }
+
+    if (!isPreferredServiceEnabled) {
+        return null;
     }
 
     if (loading) {
