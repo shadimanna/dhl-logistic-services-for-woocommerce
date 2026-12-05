@@ -928,20 +928,22 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 			}
 		}
 
+		/**
+		 * Saves the customer's answer to the shipment notification checkbox on the order.
+		 *
+		 * An unticked or hidden checkbox (for example for a non-German address) is saved as an explicit 'no',
+		 * so the order never falls back to a setting that would send the email without the customer's consent.
+		 *
+		 * @param int   $order_id Order ID.
+		 * @param array $posted   Posted checkout data.
+		 *
+		 * @return void
+		 */
 		public function process_email_notification_fields( $order_id, $posted ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verified the checkout nonce.
+			$ticked = isset( $_POST['pr_dhl_email_notification'] ) && in_array( wc_clean( wp_unslash( $_POST['pr_dhl_email_notification'] ) ), array( '1', 'yes' ), true );
 
-			$dhl_label_items = PR_DHL()->get_pr_dhl_wc_order()->get_dhl_label_items( $order_id );
-
-			if ( isset( $_POST['pr_dhl_email_notification'] ) ) {
-
-				if ( ! is_array( $dhl_label_items ) ) {
-					$dhl_label_items = array();
-				}
-
-				$dhl_label_items['pr_dhl_email_notification'] = $_POST['pr_dhl_email_notification'];
-				PR_DHL()->get_pr_dhl_wc_order()->save_dhl_label_items( $order_id, $dhl_label_items );
-
-			}
+			PR_DHL()->get_pr_dhl_wc_order()->save_dhl_label_items( $order_id, array( 'pr_dhl_email_notification' => $ticked ? 'yes' : 'no' ) );
 		}
 
 		/*

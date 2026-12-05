@@ -607,6 +607,14 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 			}
 		}
 
+		/**
+		 * Outputs the order meta box fields shared by domestic and cross-border shipments.
+		 *
+		 * @param array  $dhl_label_items The order's saved DHL label items.
+		 * @param string $is_disabled     'disabled' once the label exists, otherwise empty.
+		 *
+		 * @return void
+		 */
 		public function crossborder_and_domestic_fields( $dhl_label_items, $is_disabled ) {
 
 			woocommerce_wp_hidden_input(
@@ -616,16 +624,6 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 					'placeholder' => '',
 					'description' => '',
 					'value'       => $this->is_cdp_delivery( $dhl_label_items ) ? 'yes' : 'no',
-				)
-			);
-
-			woocommerce_wp_hidden_input(
-				array(
-					'id'          => 'pr_dhl_email_notification',
-					'label'       => esc_html__( 'Email Notification:', 'dhl-for-woocommerce' ),
-					'placeholder' => '',
-					'description' => '',
-					'value'       => isset( $dhl_label_items['pr_dhl_email_notification'] ) ? $dhl_label_items['pr_dhl_email_notification'] : false,
 				)
 			);
 
@@ -816,9 +814,9 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 		}
 
 		/**
-		 * Order Tracking Save
+		 * IDs of the order meta box fields that are saved with the order and copied into the label request.
 		 *
-		 * Function for saving tracking items
+		 * @return array
 		 */
 		public function get_additional_meta_ids() {
 			return array(
@@ -833,7 +831,6 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 				'pr_dhl_preferred_neighbor',
 				'pr_dhl_duties',
 				'pr_dhl_age_visual',
-				'pr_dhl_email_notification',
 				'pr_dhl_additional_insurance',
 				'pr_dhl_personally',
 				'pr_dhl_no_neighbor',
@@ -979,6 +976,14 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 			return $desc_text;
 		}
 
+		/**
+		 * Adds the DHL Paket settings and the order's services to the label request.
+		 *
+		 * @param int   $order_id        Order ID.
+		 * @param array $dhl_label_items The order's saved DHL label items.
+		 *
+		 * @return array
+		 */
 		protected function get_label_args_settings( $order_id, $dhl_label_items ) {
 
 			$order            = wc_get_order( $order_id );
@@ -1002,6 +1007,8 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 					$args['order_details'][ $api_key ] = $dhl_label_items[ $value ];
 				}
 			}
+
+			$args['order_details']['email_notification'] = $this->can_send_customer_email( $dhl_label_items ) ? 'yes' : 'no';
 
 			// Bulk and status-change labels never render the order screen, which is where the invoice number gets its default.
 			if ( empty( $args['order_details']['invoice_num'] ) ) {
@@ -1157,6 +1164,38 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 				}
 			}
 			return $args;
+		}
+
+		/**
+		 * Whether the customer's email may be sent to DHL for the shipment notification ("Send Customer Email").
+		 *
+		 * "Do not send" in the settings always wins. Otherwise an explicit answer saved on the order decides:
+		 * 'yes' (or '1', as the classic checkout checkbox posts it) or 'no'. An empty or missing value falls
+		 * back to the setting: "Confirmed via terms & conditions" sends, "Customer confirmation" does not,
+		 * because the customer never confirmed.
+		 *
+		 * @param array $dhl_label_items The order's saved DHL label items.
+		 *
+		 * @return bool
+		 */
+		protected function can_send_customer_email( $dhl_label_items ) {
+			$setting = isset( $this->shipping_dhl_settings['dhl_email_notification'] ) ? $this->shipping_dhl_settings['dhl_email_notification'] : '';
+
+			if ( 'no' === $setting ) {
+				return false;
+			}
+
+			$order_value = isset( $dhl_label_items['pr_dhl_email_notification'] ) ? $dhl_label_items['pr_dhl_email_notification'] : '';
+
+			if ( in_array( $order_value, array( '1', 'yes' ), true ) ) {
+				return true;
+			}
+
+			if ( 'no' === $order_value ) {
+				return false;
+			}
+
+			return 'sendviatc' === $setting;
 		}
 
 		protected function get_default_dhl_rounting_email( $order_id ) {
