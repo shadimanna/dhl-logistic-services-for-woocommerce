@@ -191,7 +191,8 @@ class Item_Info {
 
 	/**
 	 * Leaves the customer's email and phone out of the consignee address when the shop is set to "Do not send"
-	 * them, unless a booked service needs them: Closest Drop Point, or One-Time Code for the email.
+	 * them, and the email when the shop asks for "Customer confirmation" and the order has none. A booked
+	 * service that needs them keeps them: Closest Drop Point, or One-Time Code for the email.
 	 *
 	 * @return void
 	 */
@@ -201,7 +202,10 @@ class Item_Info {
 			return isset( $this->services[ $service ] ) && ! in_array( $this->services[ $service ], array( '', 'no' ), true );
 		};
 
-		if ( isset( $settings['email_notification'] ) && 'no' === $settings['email_notification'] && ! $booked( 'closestDropPoint' ) && ! $booked( 'oneTimeCode' ) ) {
+		$email_setting = isset( $settings['email_notification'] ) ? $settings['email_notification'] : '';
+		$unconfirmed   = 'yes' === $email_setting && isset( $this->args['order_details']['email_notification'] ) && 'no' === $this->args['order_details']['email_notification'];
+
+		if ( ( 'no' === $email_setting || $unconfirmed ) && ! $booked( 'closestDropPoint' ) && ! $booked( 'oneTimeCode' ) ) {
 			unset( $this->contactAddress['email'] );
 		}
 
