@@ -173,6 +173,8 @@ class Item_Info {
 			}
 		}
 
+		$this->remove_unsent_contact_details();
+
 		if ( $this->pos_ps ) {
 			$this->packStationAddress = Args_Parser::parse_args( $recipient_info, $this->get_packstation_address_schema() );
 		}
@@ -184,6 +186,31 @@ class Item_Info {
 		$this->items = array();
 		foreach ( $items_info as $item_info ) {
 			$this->items[] = Args_Parser::parse_args( $item_info, $this->get_content_item_info_schema() );
+		}
+	}
+
+	/**
+	 * Leaves the customer's email and phone out of the consignee address when the shop is set to "Do not send"
+	 * them, and the email when the shop asks for "Customer confirmation" and the order has none. A booked
+	 * service that needs them keeps them: Closest Drop Point, or One-Time Code for the email.
+	 *
+	 * @return void
+	 */
+	protected function remove_unsent_contact_details() {
+		$settings = $this->args['dhl_settings'];
+		$booked   = function ( $service ) {
+			return isset( $this->services[ $service ] ) && ! in_array( $this->services[ $service ], array( '', 'no' ), true );
+		};
+
+		$email_setting = isset( $settings['email_notification'] ) ? $settings['email_notification'] : '';
+		$unconfirmed   = 'yes' === $email_setting && isset( $this->args['order_details']['email_notification'] ) && 'no' === $this->args['order_details']['email_notification'];
+
+		if ( ( 'no' === $email_setting || $unconfirmed ) && ! $booked( 'closestDropPoint' ) && ! $booked( 'oneTimeCode' ) ) {
+			unset( $this->contactAddress['email'] );
+		}
+
+		if ( isset( $settings['phone_notification'] ) && 'no' === $settings['phone_notification'] && ! $booked( 'closestDropPoint' ) ) {
+			unset( $this->contactAddress['phone'] );
 		}
 	}
 
