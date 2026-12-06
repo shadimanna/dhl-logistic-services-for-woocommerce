@@ -1169,10 +1169,9 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 		/**
 		 * Whether the customer's email may be sent to DHL for the shipment notification ("Send Customer Email").
 		 *
-		 * "Do not send" in the settings always wins. Otherwise an explicit answer saved on the order decides:
-		 * 'yes' (or '1', as the classic checkout checkbox posts it) or 'no'. An empty or missing value falls
-		 * back to the setting: "Confirmed via terms & conditions" sends, "Customer confirmation" does not,
-		 * because the customer never confirmed.
+		 * "Do not send" always wins. Otherwise the order's saved answer decides: 'yes' (or '1', saved by orders
+		 * placed before 4.1.3) or 'no'. An empty or missing answer falls back to the setting, and only
+		 * "Confirmed via terms & conditions" sends then.
 		 *
 		 * @param array $dhl_label_items The order's saved DHL label items.
 		 *

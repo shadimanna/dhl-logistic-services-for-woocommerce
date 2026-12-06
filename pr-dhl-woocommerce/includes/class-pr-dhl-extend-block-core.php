@@ -46,9 +46,6 @@ if ( ! class_exists( 'PR_DHL_Extend_Block_core' ) ) :
 		/**
 		 * Saves the dhl fields to the order's metadata.
 		 *
-		 * @param \WC_Order        $order   The order being placed.
-		 * @param \WP_REST_Request $request The Store API checkout request.
-		 *
 		 * @return void
 		 */
 		public function save_dhl_checkout_fields( \WC_Order $order, \WP_REST_Request $request ) {
@@ -119,11 +116,6 @@ if ( ! class_exists( 'PR_DHL_Extend_Block_core' ) ) :
 
 			if ( ! empty( $pr_dhl_request_data['closest_drop_point'] ) ) {
 				$dhl_label_options['pr_dhl_cdp_delivery'] = wc_clean( $pr_dhl_request_data['closest_drop_point'] );
-			}
-
-			// The block checkout has no shipment notification checkbox, so the customer cannot confirm it.
-			if ( isset( $settings['dhl_email_notification'] ) && 'yes' === $settings['dhl_email_notification'] ) {
-				$dhl_label_options['pr_dhl_email_notification'] = 'no';
 			}
 
 			if ( ! empty( $dhl_label_options ) ) {

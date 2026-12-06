@@ -929,10 +929,9 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 		}
 
 		/**
-		 * Saves the customer's answer to the shipment notification checkbox on the order.
-		 *
-		 * An unticked or hidden checkbox (for example for a non-German address) is saved as an explicit 'no',
-		 * so the order never falls back to a setting that would send the email without the customer's consent.
+		 * Saves the customer's answer to the shipment notification checkbox on the order: 'yes' when ticked,
+		 * 'no' when left unticked. Nothing is saved when the checkbox was not shown (an address outside
+		 * Germany), so the order falls back to the setting, which under "Customer confirmation" does not send.
 		 *
 		 * @param int   $order_id Order ID.
 		 * @param array $posted   Posted checkout data.
@@ -940,6 +939,10 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 		 * @return void
 		 */
 		public function process_email_notification_fields( $order_id, $posted ) {
+			if ( ! $this->validate_is_german_customer() ) {
+				return;
+			}
+
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verified the checkout nonce.
 			$ticked = isset( $_POST['pr_dhl_email_notification'] ) && in_array( wc_clean( wp_unslash( $_POST['pr_dhl_email_notification'] ) ), array( '1', 'yes' ), true );
 
