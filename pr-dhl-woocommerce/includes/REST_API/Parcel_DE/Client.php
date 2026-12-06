@@ -307,7 +307,8 @@ class Client extends API_Client {
 	 * The order screen records only each package's weight and size, not its contents, so the item units
 	 * are placed by weight: no package declares more item weight than its own weight, and every package
 	 * declares at least one unit. When the order has fewer units than packages (one bulky item shipped in
-	 * several boxes), every package declares all items, as it did before items were split.
+	 * several boxes), every package declares all items, as it did before items were split. A split is also
+	 * kept in the item info's package_quantities, for the order note.
 	 *
 	 * @param Item_Info $request_info   The shipment's item info.
 	 * @param int       $total_packages Number of packages.
@@ -363,6 +364,7 @@ class Client extends API_Client {
 		$packages = array();
 		foreach ( $contents as $i => $package_quantities ) {
 			ksort( $package_quantities );
+			$request_info->package_quantities[ $i ] = $package_quantities;
 
 			$packages[ $i ] = array();
 			foreach ( $package_quantities as $index => $quantity ) {
