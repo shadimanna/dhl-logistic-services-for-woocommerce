@@ -12,6 +12,21 @@ use PR\DHL\REST_API\Response;
 class Client extends API_Client {
 
 	/**
+	 * Tolerance for float rounding when comparing kilogram weights.
+	 */
+	const WEIGHT_TOLERANCE = 0.0001;
+
+	/**
+	 * Most item units for which the customs split searches every placement.
+	 */
+	const SPLIT_SEARCH_MAX_UNITS = 60;
+
+	/**
+	 * Most search steps the customs split takes before it gives up.
+	 */
+	const SPLIT_SEARCH_MAX_STEPS = 100000;
+
+	/**
 	 * Creates multiple item on the remote API.
 	 *
 	 * @param  Item_Info[] $items_info set of Items.
@@ -112,14 +127,16 @@ class Client extends API_Client {
 				$shipment['services'] = $services;
 			}
 
-			if ( $item_info->isCrossBorder ) {
-				$shipment['customs'] = $this->get_customs( $item_info );
-			}
-
 			// Is Multiple package
 			if ( isset( $item_info->args['order_details']['multi_packages_enabled'] ) && ( $item_info->args['order_details']['multi_packages_enabled'] == 'yes' ) ) {
+				$total_packages = intval( $item_info->shipment['total_packages'] );
+				$package_items  = $item_info->isCrossBorder ? $this->split_items_across_packages( $item_info, $total_packages ) : array();
 
-				for ( $i = 0; $i < intval( $item_info->shipment['total_packages'] ); $i++ ) {
+				for ( $i = 0; $i < $total_packages; $i++ ) {
+					if ( $item_info->isCrossBorder ) {
+						$shipment['customs'] = $this->get_customs( $item_info, $package_items[ $i ], 0 === $i );
+					}
+
 					$shipment['details'] = array(
 						'weight' => array(
 							'uom'   => 'kg' === $item_info->weightUom ? 'kg' : 'g', // its converted to grams in item_info.
@@ -136,6 +153,10 @@ class Client extends API_Client {
 					$data['shipments'][] = $this->unset_empty_values( $shipment );
 				}
 			} else {
+				if ( $item_info->isCrossBorder ) {
+					$shipment['customs'] = $this->get_customs( $item_info );
+				}
+
 				$shipment['details'] = array(
 					'weight' => array(
 						'uom'   => 'kg' === $item_info->weightUom ? 'kg' : 'g', // its converted to grams in item_info.
@@ -253,14 +274,14 @@ class Client extends API_Client {
 	/**
 	 * Prepare shipment items.
 	 *
-	 * @param  Item_Info $request_info.
+	 * @param array $items Customs items, as parsed by Item_Info.
 	 *
 	 * @return array.
 	 */
-	protected function prepare_items( Item_Info $request_info ) {
-		$items = array();
-		foreach ( $request_info->items as $item ) {
-			$items[] = array(
+	protected function prepare_items( array $items ) {
+		$prepared = array();
+		foreach ( $items as $item ) {
+			$prepared[] = array(
 				'itemDescription'  => $item['itemDescription'],
 				'countryOfOrigin'  => $item['countryOfOrigin'],
 				'hsCode'           => $item['hsCode'],
@@ -276,20 +297,237 @@ class Client extends API_Client {
 			);
 		}
 
-		return $items;
+		return $prepared;
+	}
+
+	/**
+	 * Splits the order's customs items across the packages of a multi-package shipment, so each package
+	 * declares only its own goods.
+	 *
+	 * The order screen records only each package's weight and size, not its contents, so the item units
+	 * are placed by weight: no package declares more item weight than its own weight, and every package
+	 * declares at least one unit. When the order has fewer units than packages (one bulky item shipped in
+	 * several boxes), every package declares all items, as it did before items were split. A split is also
+	 * kept in the item info's package_quantities, for the order note.
+	 *
+	 * @param Item_Info $request_info   The shipment's item info.
+	 * @param int       $total_packages Number of packages.
+	 *
+	 * @return array One list of customs items per package, each with packagedQuantity set to the units in that package.
+	 *
+	 * @throws Exception When the items cannot be split to fit the package weights.
+	 */
+	protected function split_items_across_packages( Item_Info $request_info, $total_packages ) {
+		$weights      = array();
+		$quantities   = array();
+		$items_weight = 0;
+		foreach ( $request_info->items as $index => $item ) {
+			$weights[ $index ]    = floatval( $item['itemWeight']['value'] );
+			$quantities[ $index ] = max( 0, intval( $item['packagedQuantity'] ) );
+			$items_weight        += $weights[ $index ] * $quantities[ $index ];
+		}
+
+		$capacity = array();
+		for ( $i = 0; $i < $total_packages; $i++ ) {
+			$capacity[ $i ] = floatval( $request_info->args['order_details']['packages_weight'][ $i ] );
+		}
+
+		if ( array_sum( $quantities ) < $total_packages ) {
+			if ( min( $capacity ) + self::WEIGHT_TOLERANCE < $items_weight ) {
+				throw new Exception(
+					esc_html__( 'This order has fewer items than packages, so every package declares all items for customs and must weigh at least as much as all items together. Check the package weights, or use fewer packages.', 'dhl-for-woocommerce' )
+				);
+			}
+
+			return array_fill( 0, $total_packages, $request_info->items );
+		}
+
+		$order = array_keys( $quantities );
+		usort(
+			$order,
+			function ( $a, $b ) use ( $weights ) {
+				return ( $weights[ $b ] <=> $weights[ $a ] ) ?: $a <=> $b;
+			}
+		);
+
+		$contents = $this->place_units_worst_fit( $order, $quantities, $weights, $capacity );
+		if ( null === $contents ) {
+			$contents = $this->place_units_by_search( $order, $quantities, $weights, $capacity );
+		}
+
+		if ( null === $contents ) {
+			throw new Exception(
+				esc_html__( 'The items could not be split across the packages by weight: each package must weigh at least as much as the items declared in it. Check the package weights, or use fewer packages.', 'dhl-for-woocommerce' )
+			);
+		}
+
+		$packages = array();
+		foreach ( $contents as $i => $package_quantities ) {
+			ksort( $package_quantities );
+			$request_info->package_quantities[ $i ] = $package_quantities;
+
+			$packages[ $i ] = array();
+			foreach ( $package_quantities as $index => $quantity ) {
+				$item                     = $request_info->items[ $index ];
+				$item['packagedQuantity'] = $quantity;
+				$packages[ $i ][]         = $item;
+			}
+		}
+
+		return $packages;
+	}
+
+	/**
+	 * Places item units heaviest first, each into the package with the most weight left. Once only as many
+	 * units are left as there are empty packages, the remaining units go into the empty packages.
+	 *
+	 * @param array $order      Item indexes, heaviest unit first.
+	 * @param array $quantities Units per item index.
+	 * @param array $weights    Unit weight per item index.
+	 * @param array $capacity   Weight per package.
+	 *
+	 * @return array|null Units per item index for each package, or null when a unit does not fit.
+	 */
+	protected function place_units_worst_fit( array $order, array $quantities, array $weights, array $capacity ) {
+		$contents   = array_fill( 0, count( $capacity ), array() );
+		$empty      = count( $capacity );
+		$units_left = array_sum( $quantities );
+
+		foreach ( $order as $index ) {
+			for ( $q = 0; $q < $quantities[ $index ]; $q++ ) {
+				$only_empty = $empty >= $units_left;
+				$target     = null;
+				foreach ( $capacity as $i => $left ) {
+					if ( $only_empty && ! empty( $contents[ $i ] ) ) {
+						continue;
+					}
+					if ( null === $target || $left > $capacity[ $target ] ) {
+						$target = $i;
+					}
+				}
+
+				if ( $weights[ $index ] > $capacity[ $target ] + self::WEIGHT_TOLERANCE ) {
+					return null;
+				}
+
+				if ( empty( $contents[ $target ] ) ) {
+					--$empty;
+				}
+				$capacity[ $target ]            -= $weights[ $index ];
+				$contents[ $target ][ $index ]   = ( $contents[ $target ][ $index ] ?? 0 ) + 1;
+				--$units_left;
+			}
+		}
+
+		return $contents;
+	}
+
+	/**
+	 * Searches every placement of the item units when the quick placement found none, for orders with
+	 * few enough units to search.
+	 *
+	 * @param array $order      Item indexes, heaviest unit first.
+	 * @param array $quantities Units per item index.
+	 * @param array $weights    Unit weight per item index.
+	 * @param array $capacity   Weight per package.
+	 *
+	 * @return array|null Units per item index for each package, or null when there is none or the search is too large.
+	 */
+	protected function place_units_by_search( array $order, array $quantities, array $weights, array $capacity ) {
+		$units = array();
+		foreach ( $order as $index ) {
+			for ( $q = 0; $q < $quantities[ $index ]; $q++ ) {
+				$units[] = $index;
+			}
+		}
+
+		if ( count( $units ) > self::SPLIT_SEARCH_MAX_UNITS ) {
+			return null;
+		}
+
+		$state = array(
+			'units'    => $units,
+			'weights'  => $weights,
+			'capacity' => $capacity,
+			'filled'   => array_fill( 0, count( $capacity ), 0 ),
+			'placed'   => array(),
+			'budget'   => self::SPLIT_SEARCH_MAX_STEPS,
+		);
+
+		if ( ! $this->search_unit_placement( $state, 0, count( $capacity ) ) ) {
+			return null;
+		}
+
+		$contents = array_fill( 0, count( $capacity ), array() );
+		foreach ( $state['placed'] as $position => $package ) {
+			$index                         = $units[ $position ];
+			$contents[ $package ][ $index ] = ( $contents[ $package ][ $index ] ?? 0 ) + 1;
+		}
+
+		return $contents;
+	}
+
+	/**
+	 * Depth-first step of place_units_by_search(): places the unit at $position and the ones after it.
+	 *
+	 * @param array $state    Search state: units, weights, capacity left, units per package, placements, step budget.
+	 * @param int   $position Position of the unit to place.
+	 * @param int   $empty    Number of packages without a unit.
+	 *
+	 * @return bool Whether every unit was placed and no package is empty.
+	 */
+	private function search_unit_placement( array &$state, $position, $empty ) {
+		if ( count( $state['units'] ) === $position ) {
+			return 0 === $empty;
+		}
+
+		if ( --$state['budget'] < 0 || $empty > count( $state['units'] ) - $position ) {
+			return false;
+		}
+
+		$weight = $state['weights'][ $state['units'][ $position ] ];
+		$tried  = array();
+		foreach ( $state['capacity'] as $i => $left ) {
+			// Packages with the same weight left and the same emptiness lead to the same outcome.
+			$key = sprintf( '%.4f|%d', $left, $state['filled'][ $i ] > 0 );
+			if ( isset( $tried[ $key ] ) || $weight > $left + self::WEIGHT_TOLERANCE ) {
+				continue;
+			}
+			$tried[ $key ] = true;
+
+			$state['capacity'][ $i ] -= $weight;
+			++$state['filled'][ $i ];
+			$state['placed'][ $position ] = $i;
+
+			if ( $this->search_unit_placement( $state, $position + 1, 1 === $state['filled'][ $i ] ? $empty - 1 : $empty ) ) {
+				return true;
+			}
+
+			$state['capacity'][ $i ] += $weight;
+			--$state['filled'][ $i ];
+		}
+
+		return false;
 	}
 
 	/**
 	 * For international shipments, Get necessary information for customs about the exported goods.
 	 *
-	 * @param  Item_Info $request_info.
+	 * @param Item_Info  $request_info        The shipment's item info.
+	 * @param array|null $items               The customs items to declare, or null for all of the order's items.
+	 * @param bool       $with_postal_charges Whether to declare the order's shipping and fees. In a multi-package
+	 *                                        shipment only the first package declares them, so they are counted once.
 	 *
 	 * @return array.
 	 */
-	protected function get_customs( Item_Info $request_info ) {
+	protected function get_customs( Item_Info $request_info, $items = null, $with_postal_charges = true ) {
+		if ( null === $items ) {
+			$items = $request_info->items;
+		}
+
 		// Items description
 		$item_description = '';
-		foreach ( $request_info->items as $item ) {
+		foreach ( $items as $item ) {
 			$item_description .= ! empty( $item_description ) ? ', ' : '';
 			$item_description .= $item['itemDescription'];
 		}
@@ -301,13 +539,12 @@ class Client extends API_Client {
 			'invoiceNo'         => $request_info->args['order_details']['invoice_num'],
 			'exportType'        => apply_filters( 'pr_shipping_dhl_paket_label_shipment_export_type', 'COMMERCIAL_GOODS' ),
 			'exportDescription' => substr( $item_description, 0, 80 ),
-			'items'             => $this->prepare_items( $request_info ),
+			'items'             => $this->prepare_items( $items ),
 			'postalCharges'     => array(
 				'currency' => $request_info->args['order_details']['currency'],
-				'value'    => $additional_fee + $shipping_fee,
+				'value'    => $with_postal_charges ? $additional_fee + $shipping_fee : 0,
 			),
 		);
-
 		if ( 'V54EPAK' === $request_info->shipment['product'] ) {
 			$duties                        = $request_info->args['order_details']['duties'] ?? '';
 			$customs['shippingConditions'] = ( empty( $duties ) || 'DDU' === $duties ) ? 'DAP' : $duties;
