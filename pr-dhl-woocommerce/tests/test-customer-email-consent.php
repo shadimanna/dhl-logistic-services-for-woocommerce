@@ -218,14 +218,18 @@ namespace {
 	/**
 	 * Consignee contact details left after Item_Info drops what the shop does not send.
 	 *
-	 * @param array $settings Shop settings (email_notification, phone_notification).
-	 * @param array $services Parsed services.
+	 * @param array  $settings Shop settings (email_notification, phone_notification).
+	 * @param array  $services Parsed services.
+	 * @param string $consent  The order's resolved email_notification (yes or no), or empty when not set.
 	 * @return array
 	 */
-	function pr_dhl_contact( array $settings, array $services = array() ) {
+	function pr_dhl_contact( array $settings, array $services = array(), $consent = '' ) {
 		$info = ( new ReflectionClass( 'PR\DHL\REST_API\Parcel_DE\Item_Info' ) )->newInstanceWithoutConstructor();
 
-		$info->args           = array( 'dhl_settings' => $settings );
+		$info->args           = array(
+			'dhl_settings'  => $settings,
+			'order_details' => '' === $consent ? array() : array( 'email_notification' => $consent ),
+		);
 		$info->services       = $services;
 		$info->contactAddress = array(
 			'name1' => 'Customer',
@@ -250,7 +254,13 @@ namespace {
 	);
 
 	pr_dhl_assert( 'consignee: sent settings keep email and phone', pr_dhl_contact( $send_both ), array( 'name1', 'email', 'phone' ) );
-	pr_dhl_assert( 'consignee: customer confirmation keeps the address email (only the notification needs consent)', pr_dhl_contact( array( 'email_notification' => 'yes' ) ), array( 'name1', 'email', 'phone' ) );
+	$confirm = array( 'email_notification' => 'yes' );
+
+	pr_dhl_assert( 'consignee: customer confirmation with consent keeps the email', pr_dhl_contact( $confirm, array(), 'yes' ), array( 'name1', 'email', 'phone' ) );
+	pr_dhl_assert( 'consignee: customer confirmation without consent drops the email, keeps the phone', pr_dhl_contact( $confirm, array(), 'no' ), array( 'name1', 'phone' ) );
+	pr_dhl_assert( 'consignee: customer confirmation without consent keeps the email for Closest Drop Point', pr_dhl_contact( $confirm, array( 'closestDropPoint' => 'yes' ), 'no' ), array( 'name1', 'email', 'phone' ) );
+	pr_dhl_assert( 'consignee: customer confirmation without consent keeps the email for One-Time Code', pr_dhl_contact( $confirm, array( 'oneTimeCode' => 'yes' ), 'no' ), array( 'name1', 'email', 'phone' ) );
+	pr_dhl_assert( 'consignee: T&C with the order set to no keeps the address email', pr_dhl_contact( $send_both, array(), 'no' ), array( 'name1', 'email', 'phone' ) );
 	pr_dhl_assert( 'consignee: "Do not send" drops email and phone', pr_dhl_contact( $send_none ), array( 'name1' ) );
 	pr_dhl_assert( 'consignee: "Do not send" keeps both for Closest Drop Point', pr_dhl_contact( $send_none, array( 'closestDropPoint' => 'yes' ) ), array( 'name1', 'email', 'phone' ) );
 	pr_dhl_assert( 'consignee: "Do not send" keeps the email for One-Time Code', pr_dhl_contact( $send_none, array( 'oneTimeCode' => 'yes' ) ), array( 'name1', 'email' ) );
