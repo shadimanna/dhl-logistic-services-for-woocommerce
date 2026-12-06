@@ -126,6 +126,7 @@ namespace {
 	require __DIR__ . '/../includes/abstract-pr-dhl-wc-order.php';
 	require __DIR__ . '/../includes/class-pr-dhl-wc-order-paket.php';
 	require __DIR__ . '/../includes/front-end/class-pr-dhl-front-end-paket.php';
+	require __DIR__ . '/../includes/REST_API/Parcel_DE/Item_Info.php';
 
 	$failures = 0;
 
@@ -213,6 +214,47 @@ namespace {
 	pr_dhl_assert( 'classic checkout, unexpected value: saves no', pr_dhl_classic_checkout( 'DE', 'sendviatc' ), array( 'pr_dhl_email_notification' => 'no' ) );
 	pr_dhl_assert( 'classic checkout, array value: saves no', pr_dhl_classic_checkout( 'DE', array( 'yes' ) ), array( 'pr_dhl_email_notification' => 'no' ) );
 	pr_dhl_assert( 'classic checkout outside Germany (checkbox not shown): saves nothing', pr_dhl_classic_checkout( 'AT', null ), null );
+
+	/**
+	 * Consignee contact details left after Item_Info drops what the shop does not send.
+	 *
+	 * @param array $settings Shop settings (email_notification, phone_notification).
+	 * @param array $services Parsed services.
+	 * @return array
+	 */
+	function pr_dhl_contact( array $settings, array $services = array() ) {
+		$info = ( new ReflectionClass( 'PR\DHL\REST_API\Parcel_DE\Item_Info' ) )->newInstanceWithoutConstructor();
+
+		$info->args           = array( 'dhl_settings' => $settings );
+		$info->services       = $services;
+		$info->contactAddress = array(
+			'name1' => 'Customer',
+			'email' => 'customer@example.com',
+			'phone' => '0301234',
+		);
+
+		$method = new ReflectionMethod( $info, 'remove_unsent_contact_details' );
+		$method->setAccessible( true );
+		$method->invoke( $info );
+
+		return array_keys( $info->contactAddress );
+	}
+
+	$send_both = array(
+		'email_notification' => 'sendviatc',
+		'phone_notification' => 'sendviatc',
+	);
+	$send_none = array(
+		'email_notification' => 'no',
+		'phone_notification' => 'no',
+	);
+
+	pr_dhl_assert( 'consignee: sent settings keep email and phone', pr_dhl_contact( $send_both ), array( 'name1', 'email', 'phone' ) );
+	pr_dhl_assert( 'consignee: customer confirmation keeps the address email (only the notification needs consent)', pr_dhl_contact( array( 'email_notification' => 'yes' ) ), array( 'name1', 'email', 'phone' ) );
+	pr_dhl_assert( 'consignee: "Do not send" drops email and phone', pr_dhl_contact( $send_none ), array( 'name1' ) );
+	pr_dhl_assert( 'consignee: "Do not send" keeps both for Closest Drop Point', pr_dhl_contact( $send_none, array( 'closestDropPoint' => 'yes' ) ), array( 'name1', 'email', 'phone' ) );
+	pr_dhl_assert( 'consignee: "Do not send" keeps the email for One-Time Code', pr_dhl_contact( $send_none, array( 'oneTimeCode' => 'yes' ) ), array( 'name1', 'email' ) );
+	pr_dhl_assert( 'consignee: unticked services do not count as booked', pr_dhl_contact( $send_none, array( 'closestDropPoint' => 'no', 'oneTimeCode' => '' ) ), array( 'name1' ) );
 
 	echo $failures ? "\n{$failures} failure(s)\n" : "\nAll tests passed\n";
 	exit( $failures ? 1 : 0 );
