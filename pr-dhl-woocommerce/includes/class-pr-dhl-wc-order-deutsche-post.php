@@ -665,46 +665,33 @@ class PR_DHL_WC_Order_Deutsche_Post extends PR_DHL_WC_Order {
 	}
 
 	/**
-	 * @inheritdoc
+	 * Creates the order's Deutsche Post item label and builds the meta box AJAX response.
 	 *
-	 * @since [*next-version*]
+	 * @param int $order_id Order ID.
+	 *
+	 * @return array The response data, or an array with an 'error' key when the label could not be created.
 	 */
-	public function save_meta_box_ajax() {
-		check_ajax_referer( 'create-dhl-label', 'pr_dhl_label_nonce' );
-		$order_id = wc_clean( $_POST['order_id'] );
-
-		// Save inputted data first
-		$this->save_meta_box( $order_id );
-
+	protected function create_label_response( $order_id ) {
 		try {
-			// Gather args for DHL API call
 			$args = $this->get_label_args( $order_id );
+			$args = apply_filters( 'pr_shipping_dhl_label_args', $args, $order_id );
 
-			// Allow third parties to modify the args to the DHL APIs
-			$args       = apply_filters( 'pr_shipping_dhl_label_args', $args, $order_id );
-			$dhl_obj    = PR_DHL()->get_dhl_factory();
-			$label_info = $dhl_obj->get_dhl_label( $args );
+			$label_info = PR_DHL()->get_dhl_factory()->get_dhl_label( $args );
 
 			$this->save_dhl_label_tracking( $order_id, $label_info );
-			$label_url = $this->get_download_label_url( $order_id );
 
 			do_action( 'pr_shipping_dhl_label_created', $order_id );
 
-			wp_send_json(
-				array(
-					'download_msg'       => esc_html__( 'Your DHL label is ready to download, click the "Download Label" button above"', 'dhl-for-woocommerce' ),
-					'button_txt'         => esc_html__( 'Download Label', 'dhl-for-woocommerce' ),
-					'label_url'          => $label_url,
-					'tracking_note'      => $this->get_tracking_note( $order_id ),
-					'tracking_note_type' => $this->get_tracking_note_type(),
-				)
+			return array(
+				'download_msg'       => esc_html__( 'Your DHL label is ready to download, click the "Download Label" button above"', 'dhl-for-woocommerce' ),
+				'button_txt'         => esc_html__( 'Download Label', 'dhl-for-woocommerce' ),
+				'label_url'          => $this->get_download_label_url( $order_id ),
+				'tracking_note'      => $this->get_tracking_note( $order_id ),
+				'tracking_note_type' => $this->get_tracking_note_type(),
 			);
-
 		} catch ( Exception $e ) {
-			wp_send_json( array( 'error' => $e->getMessage() ) );
+			return array( 'error' => $e->getMessage() );
 		}
-
-		wp_die();
 	}
 
 	/**

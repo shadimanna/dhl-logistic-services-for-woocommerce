@@ -426,57 +426,147 @@ if ( ! class_exists( 'PR_DHL_WC_Order' ) ) :
 
 		abstract public function get_additional_meta_ids();
 		/**
-		 * Order Tracking Save AJAX
+		 * Creates the order's DHL label from the order meta box.
 		 *
-		 * Function for saving tracking items
+		 * Holds a per-order lock while the label is created, so a double click, a retry or the same
+		 * order open in two tabs cannot buy a second label. When the order already has a label, that
+		 * label is returned and DHL is not called.
+		 *
+		 * @return void
 		 */
 		public function save_meta_box_ajax() {
 			check_ajax_referer( 'create-dhl-label', 'pr_dhl_label_nonce' );
-			$order_id = wc_clean( $_POST['order_id'] );
+			$order_id = isset( $_POST['order_id'] ) ? absint( wp_unslash( $_POST['order_id'] ) ) : 0;
 
-			// Save inputted data first
-			$this->save_meta_box( $order_id );
+			if ( ! $this->claim_order_label_lock( $order_id ) ) {
+				wp_send_json( array( 'error' => esc_html__( 'A label is already being created for this order. Wait a moment, then reload the page.', 'dhl-for-woocommerce' ) ) );
+			}
 
 			try {
+				if ( ! empty( $this->get_dhl_label_tracking( $order_id ) ) ) {
+					$response = $this->get_existing_label_response( $order_id );
+				} else {
+					$this->save_meta_box( $order_id );
+					$response = $this->create_label_response( $order_id );
+				}
+			} finally {
+				$this->release_order_label_lock( $order_id );
+			}
 
-				// Gather args for DHL API call
+			wp_send_json( $response );
+		}
+
+		/**
+		 * Creates the order's DHL label and builds the meta box AJAX response.
+		 *
+		 * @param int $order_id Order ID.
+		 *
+		 * @return array The response data, or an array with an 'error' key when the label could not be created.
+		 */
+		protected function create_label_response( $order_id ) {
+			try {
 				$args = $this->get_label_args( $order_id );
-
-				// Allow third parties to modify the args to the DHL APIs
 				$args = apply_filters( 'pr_shipping_dhl_label_args', $args, $order_id );
 
-				$dhl_obj             = PR_DHL()->get_dhl_factory();
-				$label_tracking_info = $dhl_obj->get_dhl_label( $args );
+				$label_tracking_info = PR_DHL()->get_dhl_factory()->get_dhl_label( $args );
 
 				$this->save_dhl_label_tracking( $order_id, $label_tracking_info );
-				$tracking_note      = $this->get_tracking_note( $order_id );
-				$tracking_note_type = $this->get_tracking_note_type();
-				$label_url          = $this->get_download_label_url( $order_id );
 
 				do_action( 'pr_shipping_dhl_label_created', $order_id );
 
-				$label_message = ! empty( $label_tracking_info['dhl_label_warnings'] )
-					? implode( ' ', $label_tracking_info['dhl_label_warnings'] )
-					: '';
-
-				wp_send_json(
-					array(
-						'download_msg'       => esc_html__( 'Your DHL label is ready to download, click the "Download Label" button above"', 'dhl-for-woocommerce' ),
-						'button_txt'         => esc_html__( 'Download Label', 'dhl-for-woocommerce' ),
-						'label_url'          => $label_url,
-						'return_label_url'   => $this->get_download_return_label_url( $order_id ),
-						'tracking_note'      => $tracking_note,
-						'tracking_note_type' => $tracking_note_type,
-						'label_message'      => $label_message,
-					)
+				return array(
+					'download_msg'       => esc_html__( 'Your DHL label is ready to download, click the "Download Label" button above"', 'dhl-for-woocommerce' ),
+					'button_txt'         => esc_html__( 'Download Label', 'dhl-for-woocommerce' ),
+					'label_url'          => $this->get_download_label_url( $order_id ),
+					'return_label_url'   => $this->get_download_return_label_url( $order_id ),
+					'tracking_note'      => $this->get_tracking_note( $order_id ),
+					'tracking_note_type' => $this->get_tracking_note_type(),
+					'label_message'      => ! empty( $label_tracking_info['dhl_label_warnings'] ) ? implode( ' ', $label_tracking_info['dhl_label_warnings'] ) : '',
 				);
-
 			} catch ( Exception $e ) {
+				return array( 'error' => $e->getMessage() );
+			}
+		}
 
-				wp_send_json( array( 'error' => $e->getMessage() ) );
+		/**
+		 * Builds the meta box AJAX response for an order that already has a DHL label.
+		 *
+		 * Leaves out the tracking note: the browser added it to the order notes after the first label was created.
+		 *
+		 * @param int $order_id Order ID.
+		 *
+		 * @return array
+		 */
+		protected function get_existing_label_response( $order_id ) {
+			return array(
+				'download_msg'     => esc_html__( 'Your DHL label is ready to download, click the "Download Label" button above"', 'dhl-for-woocommerce' ),
+				'button_txt'       => esc_html__( 'Download Label', 'dhl-for-woocommerce' ),
+				'label_url'        => $this->get_download_label_url( $order_id ),
+				'return_label_url' => $this->get_download_return_label_url( $order_id ),
+				'label_message'    => __( 'This order already has a DHL label, so no new label was created.', 'dhl-for-woocommerce' ),
+			);
+		}
+
+		/**
+		 * MySQL named-lock name for an order's label creation. Named locks are global to the DB server, so
+		 * the table prefix keeps two sites on one server from colliding. MySQL limits lock names to 64
+		 * characters, so a name that would be longer is hashed.
+		 *
+		 * @param int $order_id Order ID.
+		 *
+		 * @return string
+		 */
+		protected function order_label_lock_name( $order_id ) {
+			global $wpdb;
+
+			$name = $wpdb->prefix . 'pr_dhl_label_' . (int) $order_id;
+
+			return strlen( $name ) > 64 ? 'pr_dhl_label_' . md5( $name ) : $name;
+		}
+
+		/**
+		 * Best-effort cross-process claim on an order's label creation, so two concurrent requests cannot
+		 * both purchase a label for the same order. Returns true when the caller holds the claim (and must
+		 * release it), or when locking is unavailable, in which case label creation is not blocked and the
+		 * failure is logged.
+		 *
+		 * @param int $order_id Order ID.
+		 *
+		 * @return bool
+		 */
+		protected function claim_order_label_lock( $order_id ) {
+			global $wpdb;
+
+			// A failing lock query must not print a database error into the AJAX response.
+			$suppress = $wpdb->suppress_errors();
+
+			// GET_LOCK returns 1 (acquired), 0 (held elsewhere), or NULL (error/unsupported).
+			$result = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $this->order_label_lock_name( $order_id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+			$wpdb->suppress_errors( $suppress );
+
+			if ( null === $result ) {
+				PR_DHL()->log_msg( sprintf( 'Could not lock order %d for label creation, so a second label request is not blocked: %s', $order_id, $wpdb->last_error ) );
+
+				return true;
 			}
 
-			wp_die();
+			return '1' === (string) $result;
+		}
+
+		/**
+		 * Releases an order's label claim. Named locks also auto-release when the DB session ends (with
+		 * persistent database connections the session outlives the request), so this is an early release
+		 * rather than the only safety net.
+		 *
+		 * @param int $order_id Order ID.
+		 *
+		 * @return void
+		 */
+		protected function release_order_label_lock( $order_id ) {
+			global $wpdb;
+
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $this->order_label_lock_name( $order_id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		}
 
 		public function delete_label_ajax() {
