@@ -118,8 +118,14 @@ class Client extends API_Client {
 
 			// Is Multiple package
 			if ( isset( $item_info->args['order_details']['multi_packages_enabled'] ) && ( $item_info->args['order_details']['multi_packages_enabled'] == 'yes' ) ) {
+				$total_packages = intval( $item_info->shipment['total_packages'] );
+				$package_items  = $item_info->isCrossBorder ? $this->split_items_across_packages( $item_info, $total_packages ) : array();
 
-				for ( $i = 0; $i < intval( $item_info->shipment['total_packages'] ); $i++ ) {
+				for ( $i = 0; $i < $total_packages; $i++ ) {
+					if ( $item_info->isCrossBorder ) {
+						$shipment['customs'] = $this->get_customs( $item_info, $package_items[ $i ], 0 === $i );
+					}
+
 					$shipment['details'] = array(
 						'weight' => array(
 							'uom'   => 'kg' === $item_info->weightUom ? 'kg' : 'g', // its converted to grams in item_info.
@@ -253,14 +259,14 @@ class Client extends API_Client {
 	/**
 	 * Prepare shipment items.
 	 *
-	 * @param  Item_Info $request_info.
+	 * @param array $items Customs items, as parsed by Item_Info.
 	 *
 	 * @return array.
 	 */
-	protected function prepare_items( Item_Info $request_info ) {
-		$items = array();
-		foreach ( $request_info->items as $item ) {
-			$items[] = array(
+	protected function prepare_items( array $items ) {
+		$prepared = array();
+		foreach ( $items as $item ) {
+			$prepared[] = array(
 				'itemDescription'  => $item['itemDescription'],
 				'countryOfOrigin'  => $item['countryOfOrigin'],
 				'hsCode'           => $item['hsCode'],
@@ -276,20 +282,114 @@ class Client extends API_Client {
 			);
 		}
 
-		return $items;
+		return $prepared;
+	}
+
+	/**
+	 * Splits the order's customs items across the packages of a multi-package shipment, so each package
+	 * declares only its own goods.
+	 *
+	 * The order screen records only each package's weight and size, not its contents, so the item units
+	 * are placed by weight: heaviest first, each into the package with the most weight left over. Every
+	 * package gets at least one unit, and no package declares more item weight than its own weight.
+	 *
+	 * @param Item_Info $request_info   The shipment's item info.
+	 * @param int       $total_packages Number of packages.
+	 *
+	 * @return array One list of customs items per package, each with packagedQuantity set to the units in that package.
+	 *
+	 * @throws Exception When the items cannot be split to fit the packages.
+	 */
+	protected function split_items_across_packages( Item_Info $request_info, $total_packages ) {
+		$units = array();
+		foreach ( $request_info->items as $index => $item ) {
+			$quantity = intval( $item['packagedQuantity'] );
+			for ( $q = 0; $q < $quantity; $q++ ) {
+				$units[] = array(
+					'item'   => $index,
+					'weight' => floatval( $item['itemWeight']['value'] ),
+				);
+			}
+		}
+
+		if ( count( $units ) < $total_packages ) {
+			throw new Exception(
+				esc_html__( 'Each package needs at least one item for the customs declaration, but this order has fewer items than packages. Please reduce the number of packages.', 'dhl-for-woocommerce' )
+			);
+		}
+
+		usort(
+			$units,
+			function ( $a, $b ) {
+				return $b['weight'] <=> $a['weight'];
+			}
+		);
+
+		$weight_left = array();
+		$contents    = array();
+		for ( $i = 0; $i < $total_packages; $i++ ) {
+			$weight_left[ $i ] = floatval( $request_info->args['order_details']['packages_weight'][ $i ] );
+			$contents[ $i ]    = array();
+		}
+
+		$units_left = count( $units );
+		foreach ( $units as $unit ) {
+			$empty_packages = array_keys( $contents, array(), true );
+			$candidates     = count( $empty_packages ) >= $units_left ? $empty_packages : array_keys( $contents );
+
+			$target = $candidates[0];
+			foreach ( $candidates as $i ) {
+				if ( $weight_left[ $i ] > $weight_left[ $target ] ) {
+					$target = $i;
+				}
+			}
+
+			// The tolerance absorbs float rounding of kilogram weights.
+			if ( $unit['weight'] > $weight_left[ $target ] + 0.0001 ) {
+				throw new Exception(
+					esc_html__( 'The items do not fit the package weights: each package must weigh at least as much as the items packed in it. Please check the package weights.', 'dhl-for-woocommerce' )
+				);
+			}
+
+			$weight_left[ $target ] -= $unit['weight'];
+			$contents[ $target ][]   = $unit['item'];
+			--$units_left;
+		}
+
+		$packages = array();
+		foreach ( $contents as $i => $item_indexes ) {
+			$quantities = array_count_values( $item_indexes );
+			ksort( $quantities );
+
+			$packages[ $i ] = array();
+			foreach ( $quantities as $index => $quantity ) {
+				$item                     = $request_info->items[ $index ];
+				$item['packagedQuantity'] = $quantity;
+				$packages[ $i ][]         = $item;
+			}
+		}
+
+		return $packages;
 	}
 
 	/**
 	 * For international shipments, Get necessary information for customs about the exported goods.
 	 *
-	 * @param  Item_Info $request_info.
+	 * @param Item_Info  $request_info        The shipment's item info.
+	 * @param array|null $items               The customs items to declare, or null for all of the order's items.
+	 * @param bool       $with_postal_charges Whether to declare the order's shipping and fees. In a multi-package
+	 *                                        shipment only the first package declares them, so they are counted once.
 	 *
 	 * @return array.
 	 */
-	protected function get_customs( Item_Info $request_info ) {
+	protected function get_customs( Item_Info $request_info, $items = null, $with_postal_charges = true ) {
+		if ( null === $items ) {
+			$items = $request_info->items;
+		}
+
 		// Items description
 		$item_description = '';
-		foreach ( $request_info->items as $item ) {
+		foreach ( $items as $item ) {
 			$item_description .= ! empty( $item_description ) ? ', ' : '';
 			$item_description .= $item['itemDescription'];
 		}
@@ -301,13 +401,12 @@ class Client extends API_Client {
 			'invoiceNo'         => $request_info->args['order_details']['invoice_num'],
 			'exportType'        => apply_filters( 'pr_shipping_dhl_paket_label_shipment_export_type', 'COMMERCIAL_GOODS' ),
 			'exportDescription' => substr( $item_description, 0, 80 ),
-			'items'             => $this->prepare_items( $request_info ),
+			'items'             => $this->prepare_items( $items ),
 			'postalCharges'     => array(
 				'currency' => $request_info->args['order_details']['currency'],
-				'value'    => $additional_fee + $shipping_fee,
+				'value'    => $with_postal_charges ? $additional_fee + $shipping_fee : 0,
 			),
 		);
-
 		if ( 'V54EPAK' === $request_info->shipment['product'] ) {
 			$duties                        = $request_info->args['order_details']['duties'] ?? '';
 			$customs['shippingConditions'] = ( empty( $duties ) || 'DDU' === $duties ) ? 'DAP' : $duties;
