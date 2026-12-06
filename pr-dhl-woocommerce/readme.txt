@@ -76,7 +76,7 @@ More detailed instructions on how to set up your store and configure it are cons
 == Changelog ==
 
 = 4.1.3 =
-* Fix: "Send Customer Email" now follows each order's consent: clicking Update no longer stops DHL's shipment notification emails, DHL is not asked to send them without the customer's confirmation, and "Do not send" again keeps the customer's email and phone out of the label request.
+* Fix: "Send Customer Email" now follows each order's consent: clicking Update no longer stops DHL's shipment notification emails, and without the customer's confirmation, or with "Do not send", the customer's email is left out of the label request ("Do not send" for the phone too).
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
