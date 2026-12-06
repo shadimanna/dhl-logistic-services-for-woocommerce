@@ -61,6 +61,8 @@ namespace {
 		}
 		$info->args = array( 'order_details' => array( 'packages_weight' => $weights ) );
 
+		$GLOBALS['pr_dhl_last_info'] = $info;
+
 		$client = ( new \ReflectionClass( Client::class ) )->newInstanceWithoutConstructor();
 		$method = new \ReflectionMethod( Client::class, 'split_items_across_packages' );
 		$method->setAccessible( true );
@@ -120,6 +122,7 @@ namespace {
 	);
 
 	pr_dhl_assert( 'two packages: each declares only its own units', pr_dhl_split( $mixed_order, array( 3.5, 3.0 ) ), array( '2x book, 1x lamp', '2x kettle, 1x book' ) );
+	pr_dhl_assert( 'two packages: the units per package are kept for the order note', $GLOBALS['pr_dhl_last_info']->package_quantities, array( array( 1 => 2, 2 => 1 ), array( 0 => 2, 1 => 1 ) ) );
 	pr_dhl_assert( 'three packages: each declares only its own units', pr_dhl_split( $mixed_order, array( 2.9, 2.2, 1.8 ) ), array( '1x lamp', '1x kettle, 2x book', '1x kettle, 1x book' ) );
 	$greedy_miss = array(
 		'A' => array( 3, 2 ),
@@ -134,6 +137,7 @@ namespace {
 	pr_dhl_assert( 'every package gets a unit even when one package could take them all', pr_dhl_split( array( 'A' => array( 1, 3 ) ), array( 10, 1, 1 ) ), array( '1x A', '1x A', '1x A' ) );
 	pr_dhl_assert( 'package weights too low: clear error', pr_dhl_is_error( pr_dhl_split( $mixed_order, array( 2.0, 2.0 ) ), 'could not be split across the packages' ), true );
 	pr_dhl_assert( 'one bulky item in two boxes: both declare it', pr_dhl_split( array( 'sofa' => array( 20, 1 ) ), array( 25, 22 ) ), array( '1x sofa', '1x sofa' ) );
+	pr_dhl_assert( 'one bulky item in two boxes: nothing to note, as nothing was split', $GLOBALS['pr_dhl_last_info']->package_quantities, array() );
 	pr_dhl_assert( 'one bulky item, a box lighter than the item: clear error', pr_dhl_is_error( pr_dhl_split( array( 'sofa' => array( 20, 1 ) ), array( 25, 5 ) ), 'fewer items than packages' ), true );
 
 	$units = pr_dhl_split( array( 'screw' => array( 0.01, 20000 ) ), array( 120, 100 ) );
