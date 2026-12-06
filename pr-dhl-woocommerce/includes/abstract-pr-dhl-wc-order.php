@@ -439,7 +439,7 @@ if ( ! class_exists( 'PR_DHL_WC_Order' ) ) :
 			$order_id = isset( $_POST['order_id'] ) ? absint( wp_unslash( $_POST['order_id'] ) ) : 0;
 
 			if ( ! $this->claim_order_label_lock( $order_id ) ) {
-				wp_send_json( array( 'error' => esc_html__( 'A label is already being created for this order. Please wait a moment and reload the page.', 'dhl-for-woocommerce' ) ) );
+				wp_send_json( array( 'error' => esc_html__( 'A label is already being created for this order. Wait a moment, then reload the page.', 'dhl-for-woocommerce' ) ) );
 			}
 
 			try {
@@ -491,7 +491,7 @@ if ( ! class_exists( 'PR_DHL_WC_Order' ) ) :
 		/**
 		 * Builds the meta box AJAX response for an order that already has a DHL label.
 		 *
-		 * Leaves out the tracking note, which was added when the label was created.
+		 * Leaves out the tracking note: the browser added it to the order notes after the first label was created.
 		 *
 		 * @param int $order_id Order ID.
 		 *
@@ -503,13 +503,14 @@ if ( ! class_exists( 'PR_DHL_WC_Order' ) ) :
 				'button_txt'       => esc_html__( 'Download Label', 'dhl-for-woocommerce' ),
 				'label_url'        => $this->get_download_label_url( $order_id ),
 				'return_label_url' => $this->get_download_return_label_url( $order_id ),
-				'label_message'    => esc_html__( 'This order already has a DHL label, so no new label was created.', 'dhl-for-woocommerce' ),
+				'label_message'    => __( 'This order already has a DHL label, so no new label was created.', 'dhl-for-woocommerce' ),
 			);
 		}
 
 		/**
 		 * MySQL named-lock name for an order's label creation. Named locks are global to the DB server, so
-		 * the table prefix keeps two sites on one server from colliding.
+		 * the table prefix keeps two sites on one server from colliding. MySQL limits lock names to 64
+		 * characters, so a name that would be longer is hashed.
 		 *
 		 * @param int $order_id Order ID.
 		 *
@@ -518,13 +519,16 @@ if ( ! class_exists( 'PR_DHL_WC_Order' ) ) :
 		protected function order_label_lock_name( $order_id ) {
 			global $wpdb;
 
-			return $wpdb->prefix . 'pr_dhl_label_' . (int) $order_id;
+			$name = $wpdb->prefix . 'pr_dhl_label_' . (int) $order_id;
+
+			return strlen( $name ) > 64 ? 'pr_dhl_label_' . md5( $name ) : $name;
 		}
 
 		/**
 		 * Best-effort cross-process claim on an order's label creation, so two concurrent requests cannot
 		 * both purchase a label for the same order. Returns true when the caller holds the claim (and must
-		 * release it), or when locking is unavailable, in which case label creation is not blocked.
+		 * release it), or when locking is unavailable, in which case label creation is not blocked and the
+		 * failure is logged.
 		 *
 		 * @param int $order_id Order ID.
 		 *
@@ -533,10 +537,17 @@ if ( ! class_exists( 'PR_DHL_WC_Order' ) ) :
 		protected function claim_order_label_lock( $order_id ) {
 			global $wpdb;
 
+			// A failing lock query must not print a database error into the AJAX response.
+			$suppress = $wpdb->suppress_errors();
+
 			// GET_LOCK returns 1 (acquired), 0 (held elsewhere), or NULL (error/unsupported).
 			$result = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $this->order_label_lock_name( $order_id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 
+			$wpdb->suppress_errors( $suppress );
+
 			if ( null === $result ) {
+				PR_DHL()->log_msg( sprintf( 'Could not lock order %d for label creation, so a second label request is not blocked: %s', $order_id, $wpdb->last_error ) );
+
 				return true;
 			}
 
@@ -544,8 +555,9 @@ if ( ! class_exists( 'PR_DHL_WC_Order' ) ) :
 		}
 
 		/**
-		 * Releases an order's label claim. Named locks also auto-release when the DB session ends, so this
-		 * is a tidy early release rather than the only safety net.
+		 * Releases an order's label claim. Named locks also auto-release when the DB session ends (with
+		 * persistent database connections the session outlives the request), so this is an early release
+		 * rather than the only safety net.
 		 *
 		 * @param int $order_id Order ID.
 		 *
