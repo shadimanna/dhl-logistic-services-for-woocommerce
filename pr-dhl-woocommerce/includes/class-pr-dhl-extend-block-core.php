@@ -46,13 +46,15 @@ if ( ! class_exists( 'PR_DHL_Extend_Block_core' ) ) :
 		/**
 		 * Saves the dhl fields to the order's metadata.
 		 *
+		 * @throws \Automattic\WooCommerce\StoreApi\Exceptions\RouteException When the posted delivery day must not be booked.
+		 *
 		 * @return void
 		 */
 		public function save_dhl_checkout_fields( \WC_Order $order, \WP_REST_Request $request ) {
 			$pr_dhl_request_data = isset( $request['extensions'][ $this->name ] ) ? $request['extensions'][ $this->name ] : array();
 			$dhl_label_options   = array();
 
-			if ( ! empty( $pr_dhl_request_data['preferredDay'] ) && PR_DHL_API_Paket::is_excluded_preferred_day( wc_clean( $pr_dhl_request_data['preferredDay'] ), PR_DHL()->get_dhl_preferred_day_exclusions() ) ) {
+			if ( ! empty( $pr_dhl_request_data['preferredDay'] ) && PR_DHL()->is_dhl_preferred_day_excluded( wc_clean( $pr_dhl_request_data['preferredDay'] ) ) ) {
 				throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException( 'pr_dhl_preferred_day_unavailable', esc_html__( 'The selected delivery day is not available. Please choose another day.', 'dhl-for-woocommerce' ), 400 );
 			}
 

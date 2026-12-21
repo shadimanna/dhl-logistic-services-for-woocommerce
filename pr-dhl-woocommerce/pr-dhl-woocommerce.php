@@ -824,11 +824,11 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 		}
 
 		/**
-		 * Weekdays excluded in the Delivery Day settings.
-		 *
-		 * @return array Excluded weekdays keyed by English short name, e.g. array( 'Fri' => 'fri' ).
+		 * Weekdays excluded in the Delivery Day settings. Sunday is never listed: it is always excluded.
 		 *
 		 * @since 4.1.3
+		 *
+		 * @return array Excluded weekdays keyed by English short name, e.g. array( 'Fri' => 'fri' ).
 		 */
 		public function get_dhl_preferred_day_exclusions() {
 			try {
@@ -856,6 +856,19 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 			}
 
 			return $exclusion_work_day;
+		}
+
+		/**
+		 * Whether a delivery day must not be offered or booked with the current Delivery Day settings.
+		 *
+		 * @since 4.1.3
+		 *
+		 * @param mixed $date Date as Y-m-d.
+		 *
+		 * @return bool
+		 */
+		public function is_dhl_preferred_day_excluded( $date ) {
+			return PR_DHL_API_Paket::is_excluded_preferred_day( $date, $this->get_dhl_preferred_day_exclusions() );
 		}
 
 		/**

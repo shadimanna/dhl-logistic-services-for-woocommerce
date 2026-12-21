@@ -423,17 +423,22 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 	}
 
 	/**
-	 * Whether a delivery day falls on Sunday or on one of the excluded weekdays.
-	 *
-	 * @param string $date                 Date as Y-m-d.
-	 * @param array  $exclude_working_days Excluded weekdays keyed by English short name, e.g. array( 'Fri' => 'fri' ).
-	 *
-	 * @return bool True when the day must not be offered or booked, also for anything that is not a real Y-m-d date.
+	 * Whether a delivery day must not be offered or booked: a Sunday, one of the excluded weekdays,
+	 * or anything that is not a real Y-m-d date.
 	 *
 	 * @since 4.1.3
+	 *
+	 * @param mixed $date                 Date as Y-m-d.
+	 * @param array $exclude_working_days Excluded weekdays keyed by English short name, e.g. array( 'Fri' => 'fri' ).
+	 *
+	 * @return bool
 	 */
 	public static function is_excluded_preferred_day( $date, $exclude_working_days = array() ) {
-		$day = DateTime::createFromFormat( '!Y-m-d', (string) $date );
+		if ( ! is_string( $date ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) {
+			return true;
+		}
+
+		$day = DateTime::createFromFormat( '!Y-m-d', $date );
 
 		if ( ! $day || $day->format( 'Y-m-d' ) !== $date ) {
 			return true;
@@ -445,14 +450,15 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 	}
 
 	/**
-	 * Builds the delivery day options from the DHL availableServices response.
+	 * Builds the delivery day options from the DHL availableServices response, without Sundays
+	 * and the excluded weekdays.
+	 *
+	 * @since 4.1.3 Added $exclude_working_days.
 	 *
 	 * @param object $preferred_services   DHL availableServices response.
 	 * @param array  $exclude_working_days Excluded weekdays keyed by English short name.
 	 *
 	 * @return array Day name keyed by Y-m-d, with a leading 'none' option, or an empty array.
-	 *
-	 * @since 4.1.3 Skips Sundays and the excluded weekdays.
 	 */
 	protected function get_dhl_preferred_day( $preferred_services, $exclude_working_days = array() ) {
 		$day_of_week_arr = array(

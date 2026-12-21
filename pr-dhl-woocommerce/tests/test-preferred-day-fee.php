@@ -927,6 +927,10 @@ namespace {
 				global $pr_dhl_test_exclusions;
 				return (array) $pr_dhl_test_exclusions;
 			}
+
+			public function is_dhl_preferred_day_excluded( $date ) {
+				return PR_DHL_API_Paket::is_excluded_preferred_day( $date, $this->get_dhl_preferred_day_exclusions() );
+			}
 		}
 	}
 
@@ -1748,6 +1752,8 @@ namespace {
 		$_POST = array( 'pr_dhl_preferred_day' => $day );
 		pr_dhl_assert( "Classic checkout validation for {$day}", pr_dhl_refused( array( $classic, 'validate_preferred_day' ) ), $want );
 	}
+	$_POST = array( 'pr_dhl_preferred_day' => array( '2026-11-12' ) );
+	pr_dhl_assert( 'Classic checkout refuses an array without a PHP warning', pr_dhl_refused( array( $classic, 'validate_preferred_day' ) ) === 'Exception: ' . $unavailable && null === error_get_last(), true );
 	$_POST                  = array();
 	$pr_dhl_test_exclusions = array();
 

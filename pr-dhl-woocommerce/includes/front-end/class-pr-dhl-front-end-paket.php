@@ -490,16 +490,17 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 		}
 
 		/**
-		 * Refuses a classic checkout that posts a Sunday or an excluded weekday as the delivery day.
-		 *
-		 * @throws Exception When the posted day must not be booked.
+		 * Refuses a classic checkout that posts a Sunday, an excluded weekday or anything that is not
+		 * a real Y-m-d date as the delivery day.
 		 *
 		 * @since 4.1.3
+		 *
+		 * @throws Exception When the posted day must not be booked.
 		 */
 		public function validate_preferred_day() {
 			$day = ! empty( $_POST['pr_dhl_preferred_day'] ) ? wc_clean( wp_unslash( $_POST['pr_dhl_preferred_day'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verifies the checkout nonce.
 
-			if ( '' !== $day && PR_DHL_API_Paket::is_excluded_preferred_day( $day, PR_DHL()->get_dhl_preferred_day_exclusions() ) ) {
+			if ( '' !== $day && PR_DHL()->is_dhl_preferred_day_excluded( $day ) ) {
 				throw new Exception( esc_html__( 'The selected delivery day is not available. Please choose another day.', 'dhl-for-woocommerce' ) );
 			}
 		}
