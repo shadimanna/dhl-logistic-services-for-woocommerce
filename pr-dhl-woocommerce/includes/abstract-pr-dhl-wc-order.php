@@ -419,7 +419,24 @@ if ( ! class_exists( 'PR_DHL_WC_Order' ) ) :
 					unset( $del_label_args['label_path'], $del_label_args['return_label_path'] );
 				}
 
-				$dhl_obj->delete_dhl_label( $del_label_args );
+				try {
+					$dhl_obj->delete_dhl_label( $del_label_args );
+				} catch ( Exception $e ) {
+					if ( 0 === $index ) {
+						throw $e;
+					}
+
+					throw new Exception(
+						wp_kses_post(
+							sprintf(
+								/* translators: 1: the error from DHL, 2: comma-separated shipment numbers that DHL already cancelled. */
+								__( '%1$s Already cancelled at DHL: %2$s. Do not use the label for these packages.', 'dhl-for-woocommerce' ),
+								$e->getMessage(),
+								implode( ', ', array_slice( $tracking_numbers, 0, $index ) )
+							)
+						)
+					);
+				}
 			}
 
 			// Only now, so a failed cancellation keeps the label on the order for a retry instead of a duplicate.

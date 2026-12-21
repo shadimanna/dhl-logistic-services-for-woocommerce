@@ -504,7 +504,11 @@ class Client extends API_Client {
 		$multiple_errors_list = array();
 
 		if ( ! isset( $response->body->items ) || ! is_array( $response->body->items ) ) {
-			return $response->body->detail ?? $response->body->title ?? sprintf( 'HTTP %d', $response->status );
+			return $response->body->detail ?? $response->body->title ?? sprintf(
+				/* translators: %d: HTTP status code returned by DHL. */
+				__( 'HTTP error %d', 'dhl-for-woocommerce' ),
+				(int) $response->status
+			);
 		}
 
 		foreach ( $response->body->items as $item ) {

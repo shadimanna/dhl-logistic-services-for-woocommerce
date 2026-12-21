@@ -10,7 +10,7 @@ namespace PR\DHL\REST_API\Parcel_DE;
 use Exception;
 
 /**
- * Thrown when DHL does not know the shipment to cancel, because it was already cancelled or never existed.
+ * Thrown when DHL does not know the shipment to cancel, for example because it was already cancelled or never created.
  *
  * @since [*next-version*]
  */

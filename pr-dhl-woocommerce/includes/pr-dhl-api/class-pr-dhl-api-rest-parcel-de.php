@@ -972,7 +972,7 @@ class PR_DHL_API_REST_Parcel_DE extends PR_DHL_API_REST_Paket {
 		$file = PR_DHL()->resolve_label_file_path( $path );
 
 		if ( file_exists( $file ) && ! wp_delete_file( $file ) ) {
-			PR_DHL()->log_msg( sprintf( 'DHL label file could not be deleted: %s', $file ) );
+			PR_DHL()->log_msg( sprintf( 'DHL label file could not be deleted: %s', basename( $file ) ) );
 		}
 	}
 

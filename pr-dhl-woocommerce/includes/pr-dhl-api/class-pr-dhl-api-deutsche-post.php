@@ -368,7 +368,7 @@ class PR_DHL_API_Deutsche_Post extends PR_DHL_API {
 		$label_path = PR_DHL()->resolve_label_file_path( $label_info['label_path'] );
 
 		if ( file_exists( $label_path ) && ! wp_delete_file( $label_path ) ) {
-			PR_DHL()->log_msg( sprintf( 'DHL label file could not be deleted: %s', $label_path ) );
+			PR_DHL()->log_msg( sprintf( 'DHL label file could not be deleted: %s', basename( $label_path ) ) );
 		}
 	}
 
