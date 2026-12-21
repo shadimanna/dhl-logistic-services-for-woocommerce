@@ -1,7 +1,8 @@
-import { useEffect, useState, useCallback } from '@wordpress/element';
+import { useEffect, useState, useCallback, useRef } from '@wordpress/element';
 import { TextControl, RadioControl, Spinner, Notice } from '@wordpress/components';
-import { useSelect, useDispatch } from '@wordpress/data';
+import { useSelect } from '@wordpress/data';
 import { CART_STORE_KEY } from '@woocommerce/block-data';
+import { formatPrice, getCurrency } from '@woocommerce/price-format';
 import { __, sprintf } from '@wordpress/i18n';
 import { debounce } from 'lodash';
 import axios from 'axios';
@@ -14,14 +15,13 @@ export const Block = ({ checkoutExtensionData }) => {
     const dhlSettings = prDhlGlobals.dhlSettings;
     const [displayPreferred, setDisplayPreferred] = useState(true);
 
-    const { updateCustomerData } = useDispatch(CART_STORE_KEY);
-
     // Debounce for reducing the number of updates to the extension data
     const debouncedSetExtensionData = useCallback(debounce((namespace, key, value) => {
         setExtensionData(namespace, key, value);
     }, 500), [setExtensionData]);
 
-    const debounceTimer = useState(null);
+    const debounceTimer = useRef(null);
+    const latestRequest = useRef(0);
 
     const customerData = useSelect((select) => select(CART_STORE_KEY).getCustomerData(), []);
     const shippingAddress = customerData ? customerData.shippingAddress : null;
@@ -78,6 +78,7 @@ export const Block = ({ checkoutExtensionData }) => {
         if (debounceTimer.current) {
             clearTimeout(debounceTimer.current);
         }
+        latestRequest.current++;
         // Check if shippingAddress is valid
         if (
             !shippingAddress ||
@@ -107,40 +108,7 @@ export const Block = ({ checkoutExtensionData }) => {
                     payment_method: selectedPaymentMethod,
                 };
 
-                const formData = new URLSearchParams();
-                formData.append('action', 'pr_dhl_set_checkout_post_data');
-                formData.append('nonce', prDhlGlobals.nonce);
-
-                // Append each data field
-                Object.keys(data).forEach((key) => {
-                    if (Array.isArray(data[key])) {
-                        data[key].forEach((item, index) => {
-                            formData.append(`data[${key}][${index}]`, item);
-                        });
-                    } else {
-                        formData.append(`data[${key}]`, data[key]);
-                    }
-                });
-
-                // Send the data via AJAX
-                axios.post(prDhlGlobals.ajax_url, formData, {
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
-                    },
-                })
-                    .then(response => {
-                        if (response.data.success) {
-                            // Fetch the preferredDays
-                            fetchPreferredDays();
-                        } else {
-                            setDisplayPreferred(false);
-                            setLoading(false);
-                        }
-                    })
-                    .catch(error => {
-                        setDisplayPreferred(false);
-                        setLoading(false);
-                    });
+                fetchPreferredDays(data);
             }
 
         }, 750);
@@ -149,7 +117,8 @@ export const Block = ({ checkoutExtensionData }) => {
 
     }, [shippingAddress, selectedShippingMethods, selectedPaymentMethod]);
 
-    const fetchPreferredDays = () => {
+    const fetchPreferredDays = (data) => {
+        const requestId = ++latestRequest.current;
         setLoading(true);
         setError('');
 
@@ -157,24 +126,39 @@ export const Block = ({ checkoutExtensionData }) => {
         formData.append('action', 'pr_dhl_get_preferred_days');
         formData.append('nonce', prDhlGlobals.nonce);
 
+        Object.keys(data).forEach((key) => {
+            if (Array.isArray(data[key])) {
+                data[key].forEach((item, index) => {
+                    formData.append(`data[${key}][${index}]`, item);
+                });
+            } else {
+                formData.append(`data[${key}]`, data[key]);
+            }
+        });
+
         axios.post(prDhlGlobals.ajax_url, formData, {
             headers: {
                 'Content-Type': 'application/x-www-form-urlencoded',
             },
         })
             .then(response => {
+                if (requestId !== latestRequest.current) {
+                    return;
+                }
 
                 if (response.data.success) {
-
                     setPreferredDays(response.data.data.preferredDays);
                     setDisplayPreferred(true);
-                    setLoading(false);
                 } else {
                     setDisplayPreferred(false);
-                    setLoading(false);
                 }
+                setLoading(false);
             })
             .catch(error => {
+                if (requestId !== latestRequest.current) {
+                    return;
+                }
+
                 setDisplayPreferred(false);
                 setError('Error fetching preferred days.');
                 setLoading(false);
@@ -185,9 +169,6 @@ export const Block = ({ checkoutExtensionData }) => {
     useEffect(() => {
         setExtensionData('pr-dhl', 'preferredDay', preferredDay);
         debouncedSetExtensionData('pr-dhl', 'preferredDay', preferredDay);
-
-        // Update customer data to refresh the checkout
-        updateCustomerData();
 
         // Handle adding/removing the preferred day fee
         const preferredDayCost = parseFloat(dhlSettings?.preferred_day_cost || 0);
@@ -213,14 +194,12 @@ export const Block = ({ checkoutExtensionData }) => {
         };
 
         if (preferredDay && preferredDay !== '0' && preferredDayCost > 0) {
-            if (!preferredDayFeeApplied) {
-                // Add the fee
-                updateCartFee(preferredDayCost, __('DHL Delivery Day', 'dhl-for-woocommerce'));
-                setPreferredDayFeeApplied(true);
-            }
+            // Sent on every pick: the selection can be cleared server side while this page stays open.
+            updateCartFee(preferredDayCost, __('DHL Delivery Day', 'dhl-for-woocommerce'));
+            setPreferredDayFeeApplied(true);
         } else {
-            if (preferredDayFeeApplied) {
-                // Remove the fee
+            // "none" always clears: the session can hold a fee this block did not add.
+            if (preferredDayFeeApplied || preferredDay === '0') {
                 updateCartFee(0, '');
                 setPreferredDayFeeApplied(false);
             }
@@ -339,7 +318,7 @@ export const Block = ({ checkoutExtensionData }) => {
                         <>
                             {sprintf(
                                 __('There is a surcharge of %s incl. VAT for this service.*', 'dhl-for-woocommerce'),
-                                wcPrice(parseFloat(dhlSettings.preferred_day_cost))
+                                formatShopPrice(parseFloat(dhlSettings.preferred_day_cost))
                             )}
                         </>
                     ) : (
@@ -452,24 +431,17 @@ export const Block = ({ checkoutExtensionData }) => {
     </table>);
 };
 
-// Helper function to format price
-function wcPrice(amount) {
-    // Assuming you have access to WooCommerce currency settings
-    const currencySymbol = prDhlGlobals.currencySymbol || '€';
-    const currencyPosition = prDhlGlobals.currencyPosition || 'left';
-    const decimals = prDhlGlobals.currencyDecimals || 2;
-    const decimalSeparator = prDhlGlobals.currencyDecimalSeparator || '.';
-    const thousandSeparator = prDhlGlobals.currencyThousandSeparator || ',';
+/**
+ * Formats an amount with the shop's currency settings.
+ *
+ * @param {number} amount Amount in the shop currency, such as 1.2.
+ * @return {string} The price as WooCommerce shows it, such as "1,20 €".
+ */
+function formatShopPrice(amount) {
+    const currency = getCurrency();
 
-    amount = parseFloat(amount).toFixed(decimals);
+    // toPrecision() drops float noise first, so 1.005 rounds up like PHP's round() instead of to 1.00.
+    const minorUnits = Math.round(parseFloat((amount * 10 ** currency.minorUnit).toPrecision(15)));
 
-    const parts = amount.toString().split('.');
-    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, thousandSeparator);
-    const formattedAmount = parts.join(decimalSeparator);
-
-    if (currencyPosition === 'left') {
-        return currencySymbol + formattedAmount;
-    } else {
-        return formattedAmount + currencySymbol;
-    }
+    return formatPrice(minorUnits, currency);
 }

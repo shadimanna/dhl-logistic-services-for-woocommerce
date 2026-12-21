@@ -30,7 +30,6 @@ class PR_DHL_Blocks_Integration implements IntegrationInterface {
 	 */
 	public function initialize() {
 		$this->register_scripts_and_styles();
-		$this->register_ajax_actions();
 		$this->localize_scripts();
 	}
 
@@ -207,9 +206,9 @@ class PR_DHL_Blocks_Integration implements IntegrationInterface {
 	}
 
 	/**
-	 * Registers AJAX actions.
+	 * Registers the AJAX actions the preferred services block calls.
 	 */
-	private function register_ajax_actions() {
+	public function register_ajax_actions() {
 		add_action( 'wp_ajax_pr_dhl_set_checkout_post_data', array( $this, 'handle_set_checkout_post_data' ) );
 		add_action( 'wp_ajax_nopriv_pr_dhl_set_checkout_post_data', array( $this, 'handle_set_checkout_post_data' ) );
 		add_action( 'wp_ajax_pr_dhl_get_preferred_days', array( $this, 'handle_get_preferred_days' ) );
@@ -327,6 +326,11 @@ class PR_DHL_Blocks_Integration implements IntegrationInterface {
 		foreach ( $settings_keys as $key ) {
 			$value = $dhl_settings[ $key ] ?? false;
 
+			// The cost is saved in the shop's number format, such as "1,20" with a decimal comma.
+			if ( 'dhl_preferred_day_cost' === $key && is_string( $value ) ) {
+				$value = wc_format_decimal( $value );
+			}
+
 			if ( 'yes' === $value ) {
 				$value = true;
 			} elseif ( ! is_numeric( $value ) ) {
@@ -358,6 +362,12 @@ class PR_DHL_Blocks_Integration implements IntegrationInterface {
 	}
 
 
+	/**
+	 * Saves the block checkout address to the session.
+	 *
+	 * Kept for block scripts cached from before 4.1.2, which save the address here
+	 * before asking for the preferred days.
+	 */
 	public function handle_set_checkout_post_data() {
 		// Verify nonce
 		if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( $_POST['nonce'], 'pr_dhl_nonce' ) ) {
@@ -388,8 +398,13 @@ class PR_DHL_Blocks_Integration implements IntegrationInterface {
 			wp_die();
 		}
 
-		// Retrieve post_data from WooCommerce session
-		$order_data = WC()->session->get( 'pr_dhl_checkout_post_data' );
+		// Posted address first: a session written by an earlier request can be overwritten by a concurrent Store API save.
+		if ( isset( $_POST['data'] ) && is_array( $_POST['data'] ) ) {
+			$order_data = array_map( 'sanitize_text_field', wp_unslash( $_POST['data'] ) );
+		} else {
+			$order_data = WC()->session->get( 'pr_dhl_checkout_post_data' );
+		}
+
 		if ( empty( $order_data ) || ! is_array( $order_data ) ) {
 			wp_send_json_error( array( 'message' => 'No checkout data found.' ), 400 );
 			wp_die();

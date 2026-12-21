@@ -20,6 +20,43 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class API_Utils {
 	/**
+	 * Whether DHL accepts the recipient services One-Time Code, Second Delivery Attempt,
+	 * No Parcel Locker and Immediate Return yet. Set to true once DHL makes them available.
+	 *
+	 * @since 4.1.2
+	 */
+	const RECIPIENT_SERVICES_AVAILABLE = false;
+
+	/**
+	 * The recipient services that stay hidden until DHL makes them available.
+	 *
+	 * @since 4.1.2
+	 *
+	 * @return string[] Service keys, as used after the "dhl_default_" and "pr_dhl_" prefixes.
+	 */
+	public static function recipient_services() {
+		return array( 'one_time_code', 'second_delivery_attempt', 'no_packstation', 'immediate_return' );
+	}
+
+	/**
+	 * Whether the recipient services are shown and sent to DHL.
+	 *
+	 * @since 4.1.2
+	 *
+	 * @return bool
+	 */
+	public static function recipient_services_available() {
+		/**
+		 * Filters whether the recipient services are shown and sent to DHL.
+		 *
+		 * @since 4.1.2
+		 *
+		 * @param bool $available Default API_Utils::RECIPIENT_SERVICES_AVAILABLE.
+		 */
+		return (bool) apply_filters( 'pr_dhl_paket_recipient_services_available', self::RECIPIENT_SERVICES_AVAILABLE );
+	}
+
+	/**
 	 * Check if its a new merchant.
 	 *
 	 * @return bool.
@@ -67,6 +104,53 @@ class API_Utils {
 	 */
 	public static function PDDP_supported_countries() {
 		return array( 'GB', 'NO', 'CH', 'US', 'PR' );
+	}
+
+	/**
+	 * Countries where Paperless Customs is available for DHL Paket International.
+	 *
+	 * Starts with Switzerland only; extend via the filter to add more later.
+	 *
+	 * @since [*next-version*]
+	 *
+	 * @return string[] ISO 3166-1 alpha-2 codes.
+	 */
+	public static function paperless_supported_countries() {
+		/**
+		 * Filters the countries where Paperless Customs is available.
+		 *
+		 * @since [*next-version*]
+		 *
+		 * @param string[] $countries ISO 3166-1 alpha-2 country codes.
+		 */
+		return apply_filters( 'pr_dhl_paperless_supported_countries', array( 'CH' ) );
+	}
+
+	/**
+	 * Whether a shipment qualifies for Paperless Customs.
+	 *
+	 * Eligible only for DHL Paket International (V53WPAK) to a supported country,
+	 * and never together with PDDP (DHL: the two are mutually exclusive).
+	 *
+	 * @since [*next-version*]
+	 *
+	 * @param string $country_iso2 Destination country, ISO 3166-1 alpha-2.
+	 * @param string $product      DHL product code.
+	 * @param bool   $pddp_enabled Whether PDDP is set on the order.
+	 * @return bool
+	 */
+	public static function is_paperless_customs_eligible( $country_iso2, $product, $pddp_enabled = false ) {
+		if ( $pddp_enabled ) {
+			return false;
+		}
+
+		if ( 'V53WPAK' !== $product ) {
+			return false;
+		}
+
+		$country_iso2 = strtoupper( trim( (string) $country_iso2 ) );
+
+		return in_array( $country_iso2, self::paperless_supported_countries(), true );
 	}
 
 	/**

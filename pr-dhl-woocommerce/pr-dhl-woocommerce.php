@@ -9,7 +9,7 @@
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: dhl-for-woocommerce
  * Domain Path: /lang
- * Version: 4.1.1
+ * Version: 4.1.2
  * Requires Plugins: woocommerce
  * Requires PHP: 7.4
  * Requires at least: 6.8
@@ -41,7 +41,12 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 
 	class PR_DHL_WC {
 
-		private $version = '4.1.1';
+		/**
+		 * Plugin version.
+		 *
+		 * @var string
+		 */
+		private $version = '4.1.2';
 
 		/**
 		 * Instance to call certain functions globally within the plugin
@@ -245,6 +250,8 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 			add_action( 'init', array( $this, 'init' ), 1 );
 			add_action( 'init', array( $this, 'load_textdomain' ) );
 
+			PR_DHL_Preferred_Day_Fee::init();
+
 			add_action( 'admin_enqueue_scripts', array( $this, 'dhl_enqueue_scripts' ) );
 
 			add_action( 'woocommerce_shipping_init', array( $this, 'includes' ) );
@@ -371,6 +378,9 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 				);
 
 				if ( isset( $_GET['section'] ) && $_GET['section'] == 'pr_dhl_paket' ) {
+					// Media library for the Paperless Customs signature / logo pickers.
+					wp_enqueue_media();
+
 					wp_enqueue_script(
 						'wc-shipment-dhl-paket-settings-js',
 						PR_DHL_PLUGIN_DIR_URL . '/assets/js/pr-dhl-paket-settings.js',
@@ -771,16 +781,20 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 			}
 		}
 
-		public function generate_barcode( $text, $size = 60 ) {
-			if ( empty( $text ) ) {
-				return '';
-			}
+		/**
+		 * Deprecated barcode helper; the barcode script and its bundled font were removed.
+		 *
+		 * @deprecated 4.1.2
+		 *
+		 * @param string $text Text to encode in the barcode.
+		 * @param int    $size Barcode height in pixels.
+		 *
+		 * @return string Always an empty string.
+		 */
+		public function generate_barcode( $text, $size = 60 ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Signature kept for backward compatibility.
+			_deprecated_function( __METHOD__, '4.1.2' );
 
-			ob_start();
-			echo '<img src="' . esc_url( plugin_dir_url( __FILE__ ) . 'lib/barcode.php?text=' . urlencode( $text ) . '&size=' . urlencode( $size ) ) . '" alt="' . esc_attr( 'barcode' ) . '"/>';
-			$view = ob_get_clean();
-
-			return $view;
+			return '';
 		}
 
 		public function get_dhl_preferred_day_time( $postcode ) {
@@ -1331,6 +1345,11 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 
 			// Initialize endpoints and core functionality.
 			$extend_store->init();
+
+			// WooCommerce 11.1+ skips block integration setup on AJAX requests, so the block's AJAX actions are registered here.
+			if ( wp_doing_ajax() && class_exists( 'PR_DHL_Blocks_Integration' ) ) {
+				( new PR_DHL_Blocks_Integration() )->register_ajax_actions();
+			}
 
 			// Register the blocks integration with WooCommerce blocks.
 			add_action( 'woocommerce_blocks_checkout_block_registration', function ( $integration_registry ) {
