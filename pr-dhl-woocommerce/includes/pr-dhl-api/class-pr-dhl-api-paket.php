@@ -412,7 +412,7 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 		$preferred_services  = $dhl_parcel_services->get_dhl_parcel_services( $args );
 
 		$preferred_day_time                  = array();
-		$preferred_day_time['preferred_day'] = $this->get_dhl_preferred_day( $preferred_services, $exclude_working_days );
+		$preferred_day_time['preferred_day'] = $this->get_dhl_preferred_day( $preferred_services );
 
 		// Reset time locael
 		// setlocale(LC_TIME, $current_locale);
@@ -423,44 +423,32 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 	}
 
 	/**
-	 * Whether a delivery day must not be offered or booked: a Sunday, one of the excluded weekdays,
-	 * or anything that is not a real Y-m-d date.
+	 * Whether a delivery day can be offered and booked: a real Y-m-d date that is not a Sunday.
 	 *
 	 * @since 4.1.3
 	 *
-	 * @param mixed $date                 Date as Y-m-d.
-	 * @param array $exclude_working_days Excluded weekdays keyed by English short name, e.g. array( 'Fri' => 'fri' ).
+	 * @param mixed $date Date as Y-m-d.
 	 *
 	 * @return bool
 	 */
-	public static function is_excluded_preferred_day( $date, $exclude_working_days = array() ) {
+	public static function is_bookable_preferred_day( $date ) {
 		if ( ! is_string( $date ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) {
-			return true;
+			return false;
 		}
 
 		$day = DateTime::createFromFormat( '!Y-m-d', $date );
 
-		if ( ! $day || $day->format( 'Y-m-d' ) !== $date ) {
-			return true;
-		}
-
-		$week_day = $day->format( 'D' );
-
-		return 'Sun' === $week_day || array_key_exists( $week_day, (array) $exclude_working_days );
+		return $day && $day->format( 'Y-m-d' ) === $date && 'Sun' !== $day->format( 'D' );
 	}
 
 	/**
-	 * Builds the delivery day options from the DHL availableServices response, without Sundays
-	 * and the excluded weekdays.
+	 * Builds the delivery day options from the DHL availableServices response, without Sundays.
 	 *
-	 * @since 4.1.3 Added $exclude_working_days.
-	 *
-	 * @param object $preferred_services   DHL availableServices response.
-	 * @param array  $exclude_working_days Excluded weekdays keyed by English short name.
+	 * @param object $preferred_services DHL availableServices response.
 	 *
 	 * @return array Day name keyed by Y-m-d, with a leading 'none' option, or an empty array.
 	 */
-	protected function get_dhl_preferred_day( $preferred_services, $exclude_working_days = array() ) {
+	protected function get_dhl_preferred_day( $preferred_services ) {
 		$day_of_week_arr = array(
 			'1' => esc_html__( 'Mon', 'dhl-for-woocommerce' ),
 			'2' => esc_html__( 'Tue', 'dhl-for-woocommerce' ),
@@ -478,7 +466,7 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 				// Read in DHL's own offset (local midnight, e.g. +01:00): converting it to UTC would move it to the day before.
 				$day = empty( $days_value->start ) ? false : date_create( $days_value->start );
 
-				if ( ! $day || self::is_excluded_preferred_day( $day->format( 'Y-m-d' ), $exclude_working_days ) ) {
+				if ( ! $day || ! self::is_bookable_preferred_day( $day->format( 'Y-m-d' ) ) ) {
 					continue;
 				}
 

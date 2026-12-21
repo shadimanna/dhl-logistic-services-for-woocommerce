@@ -68,8 +68,8 @@ More detailed instructions on how to set up your store and configure it are cons
 == Changelog ==
 
 = 4.1.3 =
-* Fix: The DHL delivery day picker no longer offers Sundays or the weekdays excluded in the settings, and shows and books each day on its correct date instead of the day before, in both the block and the classic checkout.
-* Fix: A Sunday or an excluded weekday saved on an order is no longer sent to DHL: the label is created without it and an order note says so.
+* Fix: The DHL delivery day picker showed and booked each day one day early; it now shows and books the day DHL returns, in both the block and the classic checkout.
+* Fix: The DHL delivery day picker no longer offers a Sunday, and a Sunday saved on an order is no longer sent to DHL: the label is created without it and an order note says so.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.

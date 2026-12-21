@@ -922,15 +922,6 @@ namespace {
 			public function is_droppoint( $address_type, $address_1 ) {
 				return false;
 			}
-
-			public function get_dhl_preferred_day_exclusions() {
-				global $pr_dhl_test_exclusions;
-				return (array) $pr_dhl_test_exclusions;
-			}
-
-			public function is_dhl_preferred_day_excluded( $date ) {
-				return PR_DHL_API_Paket::is_excluded_preferred_day( $date, $this->get_dhl_preferred_day_exclusions() );
-			}
 		}
 	}
 
@@ -1723,7 +1714,7 @@ namespace {
 	pr_dhl_assert( 'Checkout with the fee as net plus tax saves the requested day', pr_dhl_place_order( pr_dhl_test_order( array( array( 'DHL Delivery Day', '4.20', '0.80' ) ) ), '2026-11-10' ), '2026-11-10' );
 
 	/**
-	 * Run a checkout with an excluded day and return the error it raised, or '' when it went through.
+	 * Run a checkout with a posted day and return the error it raised, or '' when it went through.
 	 *
 	 * @param callable $checkout The checkout to run.
 	 * @return string The exception class and message.
@@ -1737,25 +1728,22 @@ namespace {
 		return '';
 	}
 
-	$pr_dhl_test_exclusions = array( 'Tue' => 'tue' );
-	$unavailable            = 'The selected delivery day is not available. Please choose another day.';
-	$paid                   = array( array( 'DHL Delivery Day', '5.00' ) );
+	$unavailable = 'The selected delivery day is not available. Please choose another day.';
+	$paid        = array( array( 'DHL Delivery Day', '5.00' ) );
 
-	pr_dhl_assert( 'Block checkout refuses an excluded weekday', pr_dhl_refused( function () use ( $paid ) { pr_dhl_place_order( pr_dhl_test_order( $paid ), '2026-11-10' ); } ), 'Automattic\WooCommerce\StoreApi\Exceptions\RouteException: ' . $unavailable );
 	pr_dhl_assert( 'Block checkout refuses a Sunday', pr_dhl_refused( function () use ( $paid ) { pr_dhl_place_order( pr_dhl_test_order( $paid ), '2026-11-15' ); } ), 'Automattic\WooCommerce\StoreApi\Exceptions\RouteException: ' . $unavailable );
 	pr_dhl_assert( 'Block checkout refuses a relative date', pr_dhl_refused( function () use ( $paid ) { pr_dhl_place_order( pr_dhl_test_order( $paid ), 'tomorrow' ); } ), 'Automattic\WooCommerce\StoreApi\Exceptions\RouteException: ' . $unavailable );
-	pr_dhl_assert( 'Block checkout keeps an allowed day', pr_dhl_place_order( pr_dhl_test_order( $paid ), '2026-11-12' ), '2026-11-12' );
+	pr_dhl_assert( 'Block checkout keeps a weekday, a Friday included', pr_dhl_place_order( pr_dhl_test_order( $paid ), '2026-11-13' ), '2026-11-13' );
 	pr_dhl_assert( 'Block checkout without a day is not refused', pr_dhl_refused( function () use ( $paid ) { pr_dhl_place_order( pr_dhl_test_order( $paid ), '0' ); } ), '' );
 
 	$classic = ( new \ReflectionClass( \PR_DHL_Front_End_Paket::class ) )->newInstanceWithoutConstructor();
-	foreach ( array( '2026-11-10' => 'Exception: ' . $unavailable, '2026-11-15' => 'Exception: ' . $unavailable, '2026-11-12' => '', '0' => '' ) as $day => $want ) {
+	foreach ( array( '2026-11-15' => 'Exception: ' . $unavailable, 'tomorrow' => 'Exception: ' . $unavailable, '2026-11-13' => '', '0' => '' ) as $day => $want ) {
 		$_POST = array( 'pr_dhl_preferred_day' => $day );
 		pr_dhl_assert( "Classic checkout validation for {$day}", pr_dhl_refused( array( $classic, 'validate_preferred_day' ) ), $want );
 	}
 	$_POST = array( 'pr_dhl_preferred_day' => array( '2026-11-12' ) );
 	pr_dhl_assert( 'Classic checkout refuses an array without a PHP warning', pr_dhl_refused( array( $classic, 'validate_preferred_day' ) ) === 'Exception: ' . $unavailable && null === error_get_last(), true );
-	$_POST                  = array();
-	$pr_dhl_test_exclusions = array();
+	$_POST = array();
 
 	echo $failures ? "\n{$failures} failure(s)\n" : "\nAll tests passed\n";
 	exit( $failures ? 1 : 0 );

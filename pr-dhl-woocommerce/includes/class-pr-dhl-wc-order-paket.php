@@ -227,9 +227,9 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 
 				$preferred_days[0] = esc_html__( 'none', 'dhl-for-woocommerce' );
 
-				// Keep a saved day the shop no longer delivers on, so saving the order does not silently replace it.
+				// Keep a saved Sunday (booked one day early before 4.1.3), so saving the order does not silently replace it.
 				$saved_day = isset( $dhl_label_items['pr_dhl_preferred_day'] ) ? $dhl_label_items['pr_dhl_preferred_day'] : '';
-				if ( ! empty( $saved_day ) && ! isset( $preferred_days[ $saved_day ] ) && PR_DHL()->is_dhl_preferred_day_excluded( $saved_day ) ) {
+				if ( ! empty( $saved_day ) && ! isset( $preferred_days[ $saved_day ] ) && ! PR_DHL_API_Paket::is_bookable_preferred_day( $saved_day ) ) {
 					/* translators: %s: delivery day saved on the order (Y-m-d). */
 					$preferred_days[ $saved_day ] = sprintf( esc_html__( '%s (not available)', 'dhl-for-woocommerce' ), $saved_day );
 				}
@@ -823,9 +823,9 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 		}
 
 		/**
-		 * The delivery day to send to DHL. A day the shop does not deliver on (saved before 4.1.3 one day
-		 * early, before its weekday was excluded, or edited by hand) is removed from the order with a
-		 * single note, so it is never sent and the merchant can follow up on a paid delivery day fee.
+		 * The delivery day to send to DHL. A Sunday (saved before 4.1.3, when days were booked one day
+		 * early) or a value that is not a date is removed from the order with a single note, so it is
+		 * never sent and the merchant can follow up on a paid delivery day fee.
 		 *
 		 * @since 4.1.3
 		 *
@@ -835,7 +835,7 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 		 * @return string The day, or '' when it was removed.
 		 */
 		protected function get_bookable_preferred_day( $order, $preferred_day ) {
-			if ( ! PR_DHL()->is_dhl_preferred_day_excluded( $preferred_day ) ) {
+			if ( PR_DHL_API_Paket::is_bookable_preferred_day( $preferred_day ) ) {
 				return $preferred_day;
 			}
 
@@ -844,7 +844,7 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 			$order->add_order_note(
 				sprintf(
 					/* translators: %s: delivery day saved on the order (Y-m-d). */
-					esc_html__( 'The DHL delivery day %s was removed from this order because the shop does not deliver on that day. DHL labels for this order are created without a delivery day; the customer may have paid the delivery day fee.', 'dhl-for-woocommerce' ),
+					esc_html__( 'The DHL delivery day %s was removed from this order because DHL does not deliver on that day. DHL labels for this order are created without a delivery day; the customer may have paid the delivery day fee.', 'dhl-for-woocommerce' ),
 					esc_html( (string) $preferred_day )
 				)
 			);

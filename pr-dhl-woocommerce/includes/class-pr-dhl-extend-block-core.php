@@ -54,7 +54,7 @@ if ( ! class_exists( 'PR_DHL_Extend_Block_core' ) ) :
 			$pr_dhl_request_data = isset( $request['extensions'][ $this->name ] ) ? $request['extensions'][ $this->name ] : array();
 			$dhl_label_options   = array();
 
-			if ( ! empty( $pr_dhl_request_data['preferredDay'] ) && PR_DHL()->is_dhl_preferred_day_excluded( wc_clean( $pr_dhl_request_data['preferredDay'] ) ) ) {
+			if ( ! empty( $pr_dhl_request_data['preferredDay'] ) && ! PR_DHL_API_Paket::is_bookable_preferred_day( wc_clean( $pr_dhl_request_data['preferredDay'] ) ) ) {
 				throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException( 'pr_dhl_preferred_day_unavailable', esc_html__( 'The selected delivery day is not available. Please choose another day.', 'dhl-for-woocommerce' ), 400 );
 			}
 
