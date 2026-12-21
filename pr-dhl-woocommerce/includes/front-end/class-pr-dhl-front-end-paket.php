@@ -490,8 +490,8 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 		}
 
 		/**
-		 * Refuses a classic checkout that posts a Sunday or anything that is not a real Y-m-d date
-		 * as the delivery day.
+		 * Refuses a classic checkout that posts a Sunday, a German public holiday or anything that is
+		 * not a real Y-m-d date as the delivery day.
 		 *
 		 * @since 4.1.3
 		 *

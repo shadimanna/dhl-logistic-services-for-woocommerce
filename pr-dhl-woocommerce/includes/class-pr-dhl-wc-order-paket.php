@@ -227,7 +227,7 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 
 				$preferred_days[0] = esc_html__( 'none', 'dhl-for-woocommerce' );
 
-				// Keep a saved Sunday (booked one day early before 4.1.3), so saving the order does not silently replace it.
+				// Keep a saved Sunday or public holiday (offered before 4.1.3), so saving the order does not silently replace it.
 				$saved_day = isset( $dhl_label_items['pr_dhl_preferred_day'] ) ? $dhl_label_items['pr_dhl_preferred_day'] : '';
 				if ( ! empty( $saved_day ) && ! isset( $preferred_days[ $saved_day ] ) && ! PR_DHL_API_Paket::is_bookable_preferred_day( $saved_day ) ) {
 					/* translators: %s: delivery day saved on the order (Y-m-d). */
@@ -823,9 +823,10 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 		}
 
 		/**
-		 * The delivery day to send to DHL. A Sunday (saved before 4.1.3, when days were booked one day
-		 * early) or a value that is not a date is removed from the order with a single note, so it is
-		 * never sent and the merchant can follow up on a paid delivery day fee.
+		 * The delivery day to send to DHL. A Sunday or German public holiday (offered before 4.1.3,
+		 * and refused by DHL on the label) or a value that is not a date is removed from the order
+		 * with a single note, so it is never sent and the merchant can follow up on a paid delivery
+		 * day fee.
 		 *
 		 * @since 4.1.3
 		 *

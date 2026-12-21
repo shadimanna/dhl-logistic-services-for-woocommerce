@@ -3,7 +3,7 @@
  * Standalone tests for the Delivery Day dates built from the DHL day lookup.
  *
  * Exercises PR_DHL_API_Paket::get_dhl_preferred_day(), get_dhl_preferred_day_time()
- * and is_bookable_preferred_day(), and PR_DHL_WC_Order_Paket::get_bookable_preferred_day()
+ * is_bookable_preferred_day() and get_de_public_holidays(), and PR_DHL_WC_Order_Paket::get_bookable_preferred_day()
  * (the label request guard) without a WordPress bootstrap: classes are instantiated
  * without their constructors and protected methods are invoked via reflection. Runs
  * in UTC, like WordPress, so a parse that depends on the server timezone fails here.
@@ -162,15 +162,26 @@ namespace {
 	);
 
 	pr_dhl_assert(
-		'Every day keeps the date DHL returned (not the day before), Sunday is dropped',
+		'Every day keeps the date DHL returned (not the day before); Sunday and the Christmas holidays are dropped',
 		pr_dhl_preferred_days( $winter ),
 		array(
 			0            => 'none',
 			'2026-12-24' => 'Thu',
-			'2026-12-25' => 'Fri',
-			'2026-12-26' => 'Sat',
 			'2026-12-28' => 'Mon',
 			'2026-12-29' => 'Tue',
+		)
+	);
+
+	// The days the DHL sandbox returned for startDate 2026-12-28: 1 Jan (holiday) and Sun 3 Jan are listed, nothing marks them.
+	pr_dhl_assert(
+		'New Year\'s Day and Sunday are dropped, the days around them stay',
+		pr_dhl_preferred_days( pr_dhl_lookup_response( array( '2026-12-30T00:00:00.000+01:00', '2026-12-31T00:00:00.000+01:00', '2027-01-01T00:00:00.000+01:00', '2027-01-02T00:00:00.000+01:00', '2027-01-03T00:00:00.000+01:00', '2027-01-04T00:00:00.000+01:00' ) ) ),
+		array(
+			0            => 'none',
+			'2026-12-30' => 'Wed',
+			'2026-12-31' => 'Thu',
+			'2027-01-02' => 'Sat',
+			'2027-01-04' => 'Mon',
 		)
 	);
 
@@ -211,16 +222,36 @@ namespace {
 	);
 
 	// Excluded transfer days only move the start date sent to DHL; they never remove a delivery day DHL returned.
-	$pr_dhl_test_lookup = $winter;
+	$pr_dhl_test_lookup = pr_dhl_lookup_response( array( '2027-01-07T00:00:00.000+01:00', '2027-01-08T00:00:00.000+01:00', '2027-01-09T00:00:00.000+01:00', '2027-01-10T00:00:00.000+01:00', '2027-01-11T00:00:00.000+01:00' ) );
 	$lookup_api         = ( new \ReflectionClass( PR_DHL_API_Paket::class ) )->newInstanceWithoutConstructor();
 	$lookup             = $lookup_api->get_dhl_preferred_day_time( '10115', '2222222222', '12:00', array( 'Fri' => 'fri' ) );
-	pr_dhl_assert( 'Friday excluded as a transfer day: DHL\'s Friday is still offered, Sunday is not', array_keys( $lookup['preferred_day'] ), array( 0, '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-28', '2026-12-29' ) );
+	pr_dhl_assert( 'Friday excluded as a transfer day: DHL\'s Friday is still offered, Sunday is not', array_keys( $lookup['preferred_day'] ), array( 0, '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-11' ) );
 	pr_dhl_assert( 'Friday excluded as a transfer day: the start date sent to DHL is not a Friday or a Sunday', in_array( gmdate( 'D', strtotime( $pr_dhl_test_lookup_args['start_date'] ) ), array( 'Fri', 'Sun' ), true ), false );
 
 	// The check used before a day is saved at checkout or sent in the label request.
 	pr_dhl_assert( 'Sunday is never bookable', PR_DHL_API_Paket::is_bookable_preferred_day( '2026-12-27' ), false );
-	pr_dhl_assert( 'Friday is bookable', PR_DHL_API_Paket::is_bookable_preferred_day( '2026-12-25' ), true );
-	pr_dhl_assert( 'Saturday is bookable', PR_DHL_API_Paket::is_bookable_preferred_day( '2026-12-26' ), true );
+	pr_dhl_assert( 'Friday is bookable', PR_DHL_API_Paket::is_bookable_preferred_day( '2027-01-08' ), true );
+	pr_dhl_assert( 'Saturday is bookable', PR_DHL_API_Paket::is_bookable_preferred_day( '2027-01-02' ), true );
+	pr_dhl_assert( 'Christmas Day is never bookable', PR_DHL_API_Paket::is_bookable_preferred_day( '2026-12-25' ), false );
+	pr_dhl_assert( 'Boxing Day on a Saturday is never bookable', PR_DHL_API_Paket::is_bookable_preferred_day( '2026-12-26' ), false );
+	pr_dhl_assert( 'Christmas Eve and New Year\'s Eve are bookable (not public holidays)', PR_DHL_API_Paket::is_bookable_preferred_day( '2026-12-24' ) && PR_DHL_API_Paket::is_bookable_preferred_day( '2026-12-31' ), true );
+	pr_dhl_assert( 'A regional holiday (Epiphany, 6 Jan) is bookable', PR_DHL_API_Paket::is_bookable_preferred_day( '2027-01-06' ), true );
+
+	// Nationwide holidays, computed per year: New Year, Good Friday, Easter Monday, Labour Day, Ascension, Whit Monday, Unity Day, Christmas.
+	pr_dhl_assert(
+		'German public holidays 2026',
+		PR_DHL_API_Paket::get_de_public_holidays( 2026 ),
+		array( '2026-01-01', '2026-05-01', '2026-10-03', '2026-12-25', '2026-12-26', '2026-04-03', '2026-04-06', '2026-05-14', '2026-05-25' )
+	);
+	pr_dhl_assert(
+		'German public holidays 2027 (Easter in March)',
+		PR_DHL_API_Paket::get_de_public_holidays( 2027 ),
+		array( '2027-01-01', '2027-05-01', '2027-10-03', '2027-12-25', '2027-12-26', '2027-03-26', '2027-03-29', '2027-05-06', '2027-05-17' )
+	);
+	// Good Friday is Easter Sunday - 2: checks the Easter computation on known years, including the earliest and latest possible dates.
+	foreach ( array( 2024 => '2024-03-29', 2025 => '2025-04-18', 2038 => '2038-04-23', 2285 => '2285-03-20', 1943 => '1943-04-23', 2100 => '2100-03-26' ) as $year => $good_friday ) {
+		pr_dhl_assert( "Good Friday {$year}", PR_DHL_API_Paket::get_de_public_holidays( $year )[5], $good_friday );
+	}
 	pr_dhl_assert( 'Invalid date is never booked', PR_DHL_API_Paket::is_bookable_preferred_day( 'not-a-date' ), false );
 	pr_dhl_assert( 'Relative date "tomorrow" is never booked', PR_DHL_API_Paket::is_bookable_preferred_day( 'tomorrow' ), false );
 	pr_dhl_assert( 'Overflowing date 2026-02-31 is never booked', PR_DHL_API_Paket::is_bookable_preferred_day( '2026-02-31' ), false );
@@ -250,7 +281,8 @@ namespace {
 	$order = new PR_DHL_Test_Dates_Order();
 	pr_dhl_assert( 'Label request drops a saved Sunday, clears it on the order and adds one note', pr_dhl_bookable_day( $order, '2026-12-27' ), array( '', array( 7 => array( 'pr_dhl_preferred_day' => '' ) ), 1 ) );
 	pr_dhl_assert( 'The note names the dropped day', false !== strpos( $order->notes[0], '2026-12-27' ), true );
-	pr_dhl_assert( 'Label request keeps a Friday, saves nothing and adds no note', pr_dhl_bookable_day( new PR_DHL_Test_Dates_Order(), '2026-12-25' ), array( '2026-12-25', array(), 0 ) );
+	pr_dhl_assert( 'Label request drops a saved New Year\'s Day with one note', pr_dhl_bookable_day( new PR_DHL_Test_Dates_Order(), '2027-01-01' ), array( '', array( 7 => array( 'pr_dhl_preferred_day' => '' ) ), 1 ) );
+	pr_dhl_assert( 'Label request keeps a Friday, saves nothing and adds no note', pr_dhl_bookable_day( new PR_DHL_Test_Dates_Order(), '2027-01-08' ), array( '2027-01-08', array(), 0 ) );
 
 	echo $failures ? "\n{$failures} failure(s)\n" : "\nAll tests passed\n";
 	exit( $failures ? 1 : 0 );

@@ -423,7 +423,9 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 	}
 
 	/**
-	 * Whether a delivery day can be offered and booked: a real Y-m-d date that is not a Sunday.
+	 * Whether a delivery day can be offered and booked: a real Y-m-d date that is neither a Sunday
+	 * nor a German nationwide public holiday. DHL lists both in its day lookup but refuses them on
+	 * the label.
 	 *
 	 * @since 4.1.3
 	 *
@@ -438,11 +440,44 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 
 		$day = DateTime::createFromFormat( '!Y-m-d', $date );
 
-		return $day && $day->format( 'Y-m-d' ) === $date && 'Sun' !== $day->format( 'D' );
+		return $day && $day->format( 'Y-m-d' ) === $date && 'Sun' !== $day->format( 'D' ) && ! in_array( $date, self::get_de_public_holidays( (int) $day->format( 'Y' ) ), true );
 	}
 
 	/**
-	 * Builds the delivery day options from the DHL availableServices response, without Sundays.
+	 * The German nationwide public holidays of a year, as Y-m-d. Regional holidays are not included.
+	 *
+	 * @since 4.1.3
+	 *
+	 * @param int $year The year.
+	 *
+	 * @return string[]
+	 */
+	public static function get_de_public_holidays( $year ) {
+		// Easter Sunday (Gregorian computus, so no calendar extension is needed).
+		$a     = $year % 19;
+		$b     = intdiv( $year, 100 );
+		$c     = $year % 100;
+		$h     = ( 19 * $a + $b - intdiv( $b, 4 ) - intdiv( 8 * $b + 13, 25 ) + 15 ) % 30;
+		$l     = ( 32 + 2 * ( $b % 4 ) + 2 * intdiv( $c, 4 ) - $h - $c % 4 ) % 7;
+		$m     = intdiv( $a + 11 * $h + 22 * $l, 451 );
+		$month = intdiv( $h + $l - 7 * $m + 114, 31 );
+		$day   = ( $h + $l - 7 * $m + 114 ) % 31 + 1;
+
+		$easter = new DateTimeImmutable( sprintf( '%04d-%02d-%02d', $year, $month, $day ) );
+
+		$holidays = array( "{$year}-01-01", "{$year}-05-01", "{$year}-10-03", "{$year}-12-25", "{$year}-12-26" );
+
+		// Good Friday, Easter Monday, Ascension Day, Whit Monday.
+		foreach ( array( -2, 1, 39, 50 ) as $offset ) {
+			$holidays[] = $easter->modify( sprintf( '%+d days', $offset ) )->format( 'Y-m-d' );
+		}
+
+		return $holidays;
+	}
+
+	/**
+	 * Builds the delivery day options from the DHL availableServices response, without Sundays
+	 * and German nationwide public holidays.
 	 *
 	 * @param object $preferred_services DHL availableServices response.
 	 *
