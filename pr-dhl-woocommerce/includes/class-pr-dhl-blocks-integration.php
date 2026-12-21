@@ -175,6 +175,10 @@ class PR_DHL_Blocks_Integration implements IntegrationInterface {
 	/**
 	 * Helper method to register frontend scripts.
 	 *
+	 * The scripts are only registered here. WooCommerce enqueues them through get_script_handles() when the
+	 * checkout block is rendered. This method runs on every request, so enqueueing here would load the scripts
+	 * and the WordPress packages they depend on on every page of the shop.
+	 *
 	 * @param string $handle      Script handle name.
 	 * @param string $script_path Path to the JS file.
 	 * @param string $asset_path  Path to the asset file.
@@ -190,7 +194,7 @@ class PR_DHL_Blocks_Integration implements IntegrationInterface {
 		$dhl_settings = PR_DHL()->get_shipping_dhl_settings();
 
 
-		wp_enqueue_script(
+		wp_register_script(
 			$handle,
 			$script_url,
 			$asset['dependencies'],
