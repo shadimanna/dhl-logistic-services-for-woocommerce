@@ -2,9 +2,9 @@
 /**
  * Standalone tests for the Delivery Day dates built from the DHL day lookup.
  *
- * Exercises PR_DHL_API_Paket::get_dhl_preferred_day(), get_dhl_preferred_day_time()
- * is_bookable_preferred_day() and get_de_public_holidays(), and PR_DHL_WC_Order_Paket::get_bookable_preferred_day()
- * (the label request guard) without a WordPress bootstrap: classes are instantiated
+ * Exercises PR_DHL_API_Paket::get_dhl_preferred_day(), get_dhl_preferred_day_time(),
+ * get_preferred_day_start_date(), is_bookable_preferred_day() and get_de_public_holidays(),
+ * and PR_DHL_WC_Order_Paket::get_bookable_preferred_day() (the label request guard) without a WordPress bootstrap: classes are instantiated
  * without their constructors and protected methods are invoked via reflection. Runs
  * in UTC, like WordPress, so a parse that depends on the server timezone fails here.
  *
@@ -227,6 +227,32 @@ namespace {
 	$lookup             = $lookup_api->get_dhl_preferred_day_time( '10115', '2222222222', '12:00', array( 'Fri' => 'fri' ) );
 	pr_dhl_assert( 'Friday excluded as a transfer day: DHL\'s Friday is still offered, Sunday is not', array_keys( $lookup['preferred_day'] ), array( 0, '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-11' ) );
 	pr_dhl_assert( 'Friday excluded as a transfer day: the start date sent to DHL is not a Friday or a Sunday', in_array( gmdate( 'D', strtotime( $pr_dhl_test_lookup_args['start_date'] ) ), array( 'Fri', 'Sun' ), true ), false );
+
+	/**
+	 * The startDate sent to DHL at a given Berlin time, via the protected get_preferred_day_start_date().
+	 *
+	 * @param string $berlin_time Local time in Berlin, e.g. 2026-12-24 15:00.
+	 * @param array  $exclude     Excluded transfer days keyed by English short name.
+	 * @return string Y-m-d.
+	 */
+	function pr_dhl_start_date( $berlin_time, array $exclude = array() ) {
+		$ref    = new \ReflectionClass( PR_DHL_API_Paket::class );
+		$method = $ref->getMethod( 'get_preferred_day_start_date' );
+		$method->setAccessible( true );
+
+		return $method->invoke( $ref->newInstanceWithoutConstructor(), '12:00', $exclude, new \DateTime( $berlin_time, new \DateTimeZone( 'Europe/Berlin' ) ) );
+	}
+
+	// Start date sent to DHL: cut-off 12:00, then past Sundays, excluded transfer days and public holidays (any year).
+	pr_dhl_assert( 'Start date: Thu 24 Dec before the cut-off is that day', pr_dhl_start_date( '2026-12-24 09:00' ), '2026-12-24' );
+	pr_dhl_assert( 'Start date: Thu 24 Dec after the cut-off skips 25, 26 Dec and Sunday', pr_dhl_start_date( '2026-12-24 15:00' ), '2026-12-28' );
+	pr_dhl_assert( 'Start date: Thu 31 Dec after the cut-off skips 1 Jan', pr_dhl_start_date( '2026-12-31 15:00' ), '2027-01-02' );
+	pr_dhl_assert( 'Start date: 31 Dec after the cut-off, Saturday excluded, skips 1 Jan, Sat and Sun', pr_dhl_start_date( '2026-12-31 15:00', array( 'Sat' => 'sat' ) ), '2027-01-04' );
+	pr_dhl_assert( 'Start date: on New Year\'s Day itself it is the next work day', pr_dhl_start_date( '2027-01-01 09:00' ), '2027-01-02' );
+	pr_dhl_assert( 'Start date: Thu 25 Mar 2027 after the cut-off skips Good Friday', pr_dhl_start_date( '2027-03-25 15:00' ), '2027-03-27' );
+	pr_dhl_assert( 'Start date: Good Friday 2027, Saturday excluded, skips Easter Sunday and Monday', pr_dhl_start_date( '2027-03-26 09:00', array( 'Sat' => 'sat' ) ), '2027-03-30' );
+	pr_dhl_assert( 'Start date: an excluded transfer day is skipped as on master', pr_dhl_start_date( '2027-01-07 15:00', array( 'Fri' => 'fri' ) ), '2027-01-09' );
+	pr_dhl_assert( 'Start date: a plain weekday after the cut-off is the next day', pr_dhl_start_date( '2027-01-12 15:00' ), '2027-01-13' );
 
 	// The check used before a day is saved at checkout or sent in the label request.
 	pr_dhl_assert( 'Sunday is never bookable', PR_DHL_API_Paket::is_bookable_preferred_day( '2026-12-27' ), false );

@@ -15,7 +15,6 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 
 	protected $dhl_my_account = null;
 
-	private $de_national_holidays = array( '2020-11-22', '2020-11-29', '2020-12-06', '2020-12-13', '2020-12-20', '2020-12-25', '2020-12-26', '2020-12-27', '2021-01-01', '2021-04-02', '2021-04-04', '2021-04-05', '2021-05-01', '2021-05-13', '2021-05-23', '2021-05-24', '2021-10-03', '2021-12-25', '2021-12-26', '2022-01-01', '2022-04-15', '2022-04-17', '2022-04-18', '2022-05-01', '2022-05-26', '2022-06-05', '2022-06-06', '2022-10-03', '2022-12-25', '2022-12-26', '2023-01-01', '2023-04-07', '2023-04-09', '2023-04-10', '2023-05-01', '2023-05-18', '2023-05-28', '2023-05-29', '2023-10-03', '2023-12-25', '2023-12-26', '2024-01-01', '2024-03-29', '2024-03-31', '2024-04-01', '2024-05-01', '2024-05-09', '2024-05-19', '2024-05-20', '2024-10-03', '2024-12-25', '2024-12-26' );
 
 	public function __construct( $country_code ) {
 		$this->country_code = $country_code;
@@ -347,7 +346,19 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 		return apply_filters( 'pr_shipping_dhl_paket_products_domestic', $dhl_prod_dom );
 	}
 
-	public function get_dhl_preferred_day_time( $postcode, $account_num, $cutoff_time = '12:00', $exclude_working_days = array() ) {
+	/**
+	 * The first transfer day sent to DHL as the day lookup's startDate: today, or the next day after
+	 * the cut-off time, moved past Sundays, the excluded transfer days and German public holidays.
+	 *
+	 * @since 4.1.3 Moved out of get_dhl_preferred_day_time(); holidays come from get_de_public_holidays().
+	 *
+	 * @param string        $cutoff_time          Cut-off time, e.g. 12:00.
+	 * @param array         $exclude_working_days Excluded transfer days keyed by English short name.
+	 * @param DateTime|null $now                  Current time, for tests. Defaults to now.
+	 *
+	 * @return string Y-m-d.
+	 */
+	protected function get_preferred_day_start_date( $cutoff_time, $exclude_working_days, $now = null ) {
 		// Always exclude Sunday
 		$exclude_sun           = array( 'Sun' => esc_html__( 'sun', 'dhl-for-woocommerce' ) );
 		$exclude_working_days += $exclude_sun;
@@ -366,7 +377,7 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 		// setlocale(LC_TIME, 'de_DE', 'deu_deu', 'de_DE.utf8', 'German', 'deu/ger', 'de_DE@euro', 'de', 'ge');
 
 		$tz_obj             = new DateTimeZone( 'Europe/Berlin' );
-		$today              = new DateTime( 'now', $tz_obj );   // Should the order date be passed as a variable?
+		$today              = null === $now ? new DateTime( 'now', $tz_obj ) : ( clone $now )->setTimezone( $tz_obj );
 		$today_de_timestamp = $today->getTimestamp();
 
 		$week_day  = $today->format( 'D' );
@@ -375,9 +386,9 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 
 		// Compare week day with key since key includes capital letter in beginning and will work for English AND German!
 		// Check if today is a working day...
-		if ( ( ! array_key_exists( $week_day, $exclude_working_days ) ) && ( ! in_array( $week_date, $this->de_national_holidays ) ) ) {
+		if ( ( ! array_key_exists( $week_day, $exclude_working_days ) ) && ( ! in_array( $week_date, self::get_de_public_holidays( (int) $today->format( 'Y' ) ), true ) ) ) {
 			// ... and check if after cutoff time if today is a transfer day
-			if ( $today_de_timestamp >= strtotime( $cutoff_time ) ) {
+			if ( $today_de_timestamp >= strtotime( $cutoff_time, $today_de_timestamp ) ) {
 				// If the cut off time has been passed, then add a day
 				$today->add( new DateInterval( 'P1D' ) ); // Add 1 day
 				$week_day  = $today->format( 'D' );
@@ -389,7 +400,7 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 		}
 
 		// Make sure the next transfer days are working days
-		while ( array_key_exists( $week_day, $exclude_working_days ) || in_array( $week_date, $this->de_national_holidays ) ) {
+		while ( array_key_exists( $week_day, $exclude_working_days ) || in_array( $week_date, self::get_de_public_holidays( (int) $today->format( 'Y' ) ), true ) ) {
 			$today->add( new DateInterval( 'P1D' ) ); // Add 1 day
 			$week_day  = $today->format( 'D' );
 			$week_date = $today->format( 'Y-m-d' );
@@ -397,8 +408,12 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 			++$day_counter;
 		}
 
+		return $week_date;
+	}
+
+	public function get_dhl_preferred_day_time( $postcode, $account_num, $cutoff_time = '12:00', $exclude_working_days = array() ) {
 		$args['postcode']   = $postcode;
-		$args['start_date'] = $week_date;
+		$args['start_date'] = $this->get_preferred_day_start_date( $cutoff_time, $exclude_working_days );
 		$settings           = $this->get_settings();
 
 		if ( isset( $settings['dhl_sandbox'] ) && ( $settings['dhl_sandbox'] == 'yes' ) ) {
