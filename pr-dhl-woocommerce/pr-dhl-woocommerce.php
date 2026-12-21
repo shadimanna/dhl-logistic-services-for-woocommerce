@@ -827,6 +827,8 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 		 * Weekdays excluded in the Delivery Day settings.
 		 *
 		 * @return array Excluded weekdays keyed by English short name, e.g. array( 'Fri' => 'fri' ).
+		 *
+		 * @since 4.1.3
 		 */
 		public function get_dhl_preferred_day_exclusions() {
 			try {
@@ -848,7 +850,7 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 			foreach ( $work_days as $key => $value ) {
 				$exclusion_day = 'dhl_preferred_exclusion_' . $value;
 
-				if ( isset( $shipping_dhl_settings[ $exclusion_day ] ) && 'yes' === $shipping_dhl_settings[ $exclusion_day ] ) {
+				if ( 'yes' === ( $shipping_dhl_settings[ $exclusion_day ] ?? '' ) ) {
 					$exclusion_work_day[ $key ] = $value;
 				}
 			}

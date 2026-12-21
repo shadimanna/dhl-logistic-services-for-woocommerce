@@ -180,6 +180,10 @@ namespace {
 	pr_dhl_assert( 'Friday allowed when not excluded', PR_DHL_API_Paket::is_excluded_preferred_day( '2026-12-25', array( 'Sat' => 'sat' ) ), false );
 	pr_dhl_assert( 'Saturday allowed with no exclusions', PR_DHL_API_Paket::is_excluded_preferred_day( '2026-12-26', array() ), false );
 	pr_dhl_assert( 'Invalid date is never booked', PR_DHL_API_Paket::is_excluded_preferred_day( 'not-a-date', array() ), true );
+	pr_dhl_assert( 'Relative date "tomorrow" is never booked', PR_DHL_API_Paket::is_excluded_preferred_day( 'tomorrow', array() ), true );
+	pr_dhl_assert( 'Weekday name "saturday" is never booked', PR_DHL_API_Paket::is_excluded_preferred_day( 'saturday', array() ), true );
+	pr_dhl_assert( 'Overflowing date 2026-02-31 is never booked', PR_DHL_API_Paket::is_excluded_preferred_day( '2026-02-31', array() ), true );
+	pr_dhl_assert( 'Date with a time is never booked', PR_DHL_API_Paket::is_excluded_preferred_day( '2026-12-24T00:00:00.000+01:00', array() ), true );
 
 	echo $failures ? "\n{$failures} failure(s)\n" : "\nAll tests passed\n";
 	exit( $failures ? 1 : 0 );

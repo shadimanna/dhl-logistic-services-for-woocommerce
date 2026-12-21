@@ -425,15 +425,17 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 	/**
 	 * Whether a delivery day falls on Sunday or on one of the excluded weekdays.
 	 *
-	 * @param string $date                 Date, as Y-m-d or with a time and offset (the date is read in that offset).
+	 * @param string $date                 Date as Y-m-d.
 	 * @param array  $exclude_working_days Excluded weekdays keyed by English short name, e.g. array( 'Fri' => 'fri' ).
 	 *
-	 * @return bool True when the day must not be offered or booked, also for an invalid date.
+	 * @return bool True when the day must not be offered or booked, also for anything that is not a real Y-m-d date.
+	 *
+	 * @since 4.1.3
 	 */
 	public static function is_excluded_preferred_day( $date, $exclude_working_days = array() ) {
-		$day = date_create( (string) $date );
+		$day = DateTime::createFromFormat( '!Y-m-d', (string) $date );
 
-		if ( ! $day ) {
+		if ( ! $day || $day->format( 'Y-m-d' ) !== $date ) {
 			return true;
 		}
 
@@ -449,6 +451,8 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 	 * @param array  $exclude_working_days Excluded weekdays keyed by English short name.
 	 *
 	 * @return array Day name keyed by Y-m-d, with a leading 'none' option, or an empty array.
+	 *
+	 * @since 4.1.3 Skips Sundays and the excluded weekdays.
 	 */
 	protected function get_dhl_preferred_day( $preferred_services, $exclude_working_days = array() ) {
 		$day_of_week_arr = array(
@@ -465,12 +469,13 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 		if ( isset( $preferred_services->preferredDay->available ) && $preferred_services->preferredDay->available && isset( $preferred_services->preferredDay->validDays ) ) {
 
 			foreach ( $preferred_services->preferredDay->validDays as $days_value ) {
-				// DHL sends local midnight with an offset (e.g. +01:00); converting it to UTC would move it to the day before.
-				if ( empty( $days_value->start ) || self::is_excluded_preferred_day( $days_value->start, $exclude_working_days ) ) {
+				// Read in DHL's own offset (local midnight, e.g. +01:00): converting it to UTC would move it to the day before.
+				$day = empty( $days_value->start ) ? false : date_create( $days_value->start );
+
+				if ( ! $day || self::is_excluded_preferred_day( $day->format( 'Y-m-d' ), $exclude_working_days ) ) {
 					continue;
 				}
 
-				$day                                       = date_create( $days_value->start );
 				$preferred_days[ $day->format( 'Y-m-d' ) ] = $day_of_week_arr[ $day->format( 'N' ) ];
 			}
 

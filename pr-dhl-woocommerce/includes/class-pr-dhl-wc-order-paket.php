@@ -1010,6 +1010,13 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 
 			// Orders saved before the shop excluded a weekday can still carry it.
 			if ( ! empty( $args['order_details']['preferred_day'] ) && PR_DHL_API_Paket::is_excluded_preferred_day( $args['order_details']['preferred_day'], PR_DHL()->get_dhl_preferred_day_exclusions() ) ) {
+				$order->add_order_note(
+					sprintf(
+						// Translators: %s is the delivery day saved on the order.
+						esc_html__( 'The DHL delivery day %s was not sent with the label: it is a Sunday, a weekday excluded in the DHL settings, or not a valid date.', 'dhl-for-woocommerce' ),
+						esc_html( $args['order_details']['preferred_day'] )
+					)
+				);
 				$args['order_details']['preferred_day'] = '';
 			}
 

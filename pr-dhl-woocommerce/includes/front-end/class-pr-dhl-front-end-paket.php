@@ -69,6 +69,7 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 				add_action( 'woocommerce_review_order_after_shipping', array( $this, 'add_preferred_fields' ) );
 				add_action( 'woocommerce_cart_calculate_fees', array( $this, 'add_cart_fees' ) );
 				add_action( 'woocommerce_checkout_process', array( $this, 'verify_preferred_services_fields' ) );
+				add_action( 'woocommerce_checkout_process', array( $this, 'validate_preferred_day' ) );
 				add_action( 'woocommerce_checkout_order_processed', array( $this, 'process_dhl_preferred_fields' ), 10, 2 );
 				add_filter( 'woocommerce_get_order_item_totals', array( $this, 'display_dhl_preferred_free_services_values' ), 10, 2 );
 			}
@@ -488,6 +489,21 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 			}
 		}
 
+		/**
+		 * Refuses a classic checkout that posts a Sunday or an excluded weekday as the delivery day.
+		 *
+		 * @throws Exception When the posted day must not be booked.
+		 *
+		 * @since 4.1.3
+		 */
+		public function validate_preferred_day() {
+			$day = ! empty( $_POST['pr_dhl_preferred_day'] ) ? wc_clean( wp_unslash( $_POST['pr_dhl_preferred_day'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verifies the checkout nonce.
+
+			if ( '' !== $day && PR_DHL_API_Paket::is_excluded_preferred_day( $day, PR_DHL()->get_dhl_preferred_day_exclusions() ) ) {
+				throw new Exception( esc_html__( 'The selected delivery day is not available. Please choose another day.', 'dhl-for-woocommerce' ) );
+			}
+		}
+
 		public function verify_preferred_services_fields() {
 			// save the posted preferences to the order so can be used when generating label
 			$dhl_label_options = array();
@@ -499,10 +515,6 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 				if ( ! empty( $_POST[ $key ] ) ) {
 					$dhl_label_options[ $key ] = wc_clean( $_POST[ $key ] );
 				}
-			}
-
-			if ( ! empty( $dhl_label_options['pr_dhl_preferred_day'] ) && PR_DHL_API_Paket::is_excluded_preferred_day( $dhl_label_options['pr_dhl_preferred_day'], PR_DHL()->get_dhl_preferred_day_exclusions() ) ) {
-				throw new Exception( esc_html__( 'The selected delivery day is not available. Please choose another day.', 'dhl-for-woocommerce' ) );
 			}
 
 			if ( isset( $dhl_label_options ) ) {
