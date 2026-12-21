@@ -15,7 +15,7 @@
  * Requires at least: 6.8
  * Tested up to: 7.1
  * WC requires at least: 10.7
- * WC tested up to: 11.3
+ * WC tested up to: 11.4
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
