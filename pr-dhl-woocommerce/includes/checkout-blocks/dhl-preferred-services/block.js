@@ -242,12 +242,9 @@ export const Block = ({ checkoutExtensionData }) => {
             if (key === '0' || key === 'none') {
                 weekDayNum = '-';
             } else {
-                const date = new Date(key);
-                if (isNaN(date.getTime())) {
-                    weekDayNum = '-';
-                } else {
-                    weekDayNum = date.getDate().toString();
-                }
+                // Read the day from the Y-m-d key: new Date(key) is UTC midnight, the day before in browsers west of UTC.
+                const match = /^\d{4}-\d{2}-(\d{2})$/.exec(key);
+                weekDayNum = match ? parseInt(match[1], 10).toString() : '-';
             }
             return {
                 weekDayNum,
