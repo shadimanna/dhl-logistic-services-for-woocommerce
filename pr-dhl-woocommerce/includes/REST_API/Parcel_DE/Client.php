@@ -307,8 +307,9 @@ class Client extends API_Client {
 	 * The order screen records only each package's weight and size, not its contents, so the item units
 	 * are placed by weight: no package declares more item weight than its own weight, and every package
 	 * declares at least one unit. When the order has fewer units than packages (one bulky item shipped in
-	 * several boxes), every package declares all items, as it did before items were split. A split is also
-	 * kept in the item info's package_quantities, for the order note.
+	 * several boxes), every package declares all items, with each item's value split across the packages
+	 * so customs sees the order's value once. A split is also kept in the item info's package_quantities,
+	 * for the order note.
 	 *
 	 * @param Item_Info $request_info   The shipment's item info.
 	 * @param int       $total_packages Number of packages.
@@ -339,7 +340,7 @@ class Client extends API_Client {
 				);
 			}
 
-			return array_fill( 0, $total_packages, $request_info->items );
+			return $this->split_item_values( $request_info->items, $total_packages );
 		}
 
 		$order = array_keys( $quantities );
@@ -371,6 +372,31 @@ class Client extends API_Client {
 				$item                     = $request_info->items[ $index ];
 				$item['packagedQuantity'] = $quantity;
 				$packages[ $i ][]         = $item;
+			}
+		}
+
+		return $packages;
+	}
+
+	/**
+	 * Declares every item in every package, with each item's unit value split across the packages so the
+	 * packages together declare the item's value once. The cents left over go to the first packages.
+	 *
+	 * @param array $items          Customs items, as parsed by Item_Info.
+	 * @param int   $total_packages Number of packages.
+	 *
+	 * @return array One list of customs items per package.
+	 */
+	protected function split_item_values( array $items, $total_packages ) {
+		$packages = array_fill( 0, $total_packages, array() );
+		foreach ( $items as $item ) {
+			$cents = (int) round( floatval( $item['itemValue']['amount'] ) * 100 );
+			$share = intdiv( $cents, $total_packages );
+			$extra = $cents - $share * $total_packages;
+
+			for ( $i = 0; $i < $total_packages; $i++ ) {
+				$item['itemValue']['amount'] = number_format( ( $share + ( $i < $extra ? 1 : 0 ) ) / 100, 2, '.', '' );
+				$packages[ $i ][]            = $item;
 			}
 		}
 
