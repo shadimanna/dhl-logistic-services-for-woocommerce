@@ -133,8 +133,21 @@ class PR_DHL_API_Internetmarke {
 			throw new Exception( esc_html__( 'Could not load the WooCommerce order for INTERNETMARKE label generation.', 'dhl-for-woocommerce' ) );
 		}
 
-		$payload = $this->build_label_payload( $order, $product_id, $price_list );
-		$result  = $this->client->create_label( $payload );
+		$price_list = $price_list ?? self::get_active_price_list();
+		$payload    = $this->build_label_payload( $order, $product_id, $price_list );
+
+		$this->log(
+			sprintf(
+				'Price for order %1$d: product ID %2$d, price list %3$s, %4$d cents (%5$s EUR).',
+				$order_id,
+				$product_id,
+				self::PRICE_LIST_PPL61 === $price_list ? 'PPL 61' : 'PPL v5.90',
+				$payload['total'],
+				number_format( $payload['total'] / 100, 2, '.', '' )
+			)
+		);
+
+		$result = $this->client->create_label( $payload );
 
 		$this->log( 'Stamp purchased for order ' . $order_id . '.' );
 
@@ -280,7 +293,7 @@ class PR_DHL_API_Internetmarke {
 	}
 
 	/**
-	 * Voucher prices in euro-cents per product code (ppl_v590_PARTNER, 20261116_PARTNER_PPL61).
+	 * Voucher prices in euro-cents per product code (ppl_v590_PARTNER, 20261116_PARTNER_PPL61; Standardbrief from the Deutsche Post PPL 60 and PPL 61 lists).
 	 *
 	 * @since 4.1.3
 	 *
@@ -290,12 +303,16 @@ class PR_DHL_API_Internetmarke {
 	private static function get_price_table( $price_list = null ) {
 		$tables = array(
 			self::PRICE_LIST_V590  => array(
+				1     => 95,
 				11    => 110,
 				21    => 180,
 				31    => 290,
 				41    => 510,
 				290   => 270,
 				331   => 355,
+				1002  => 330,
+				1007  => 360,
+				1008  => 580,
 				1012  => 345,
 				1017  => 375,
 				1018  => 595,
@@ -308,21 +325,27 @@ class PR_DHL_API_Internetmarke {
 				1042  => 745,
 				1047  => 775,
 				1048  => 995,
+				10001 => 125,
 				10011 => 180,
 				10051 => 330,
 				10071 => 650,
 				10091 => 1700,
+				11006 => 495,
 				11016 => 550,
 				11056 => 700,
 				11076 => 1020,
 				11096 => 2070,
 			),
 			self::PRICE_LIST_PPL61 => array(
+				1     => 115,
 				11    => 125,
 				21    => 235,
 				31    => 500,
 				290   => 310,
 				331   => 400,
+				1002  => 350,
+				1007  => 380,
+				1008  => 600,
 				1012  => 360,
 				1017  => 390,
 				1018  => 610,
@@ -332,9 +355,11 @@ class PR_DHL_API_Internetmarke {
 				1032  => 735,
 				1037  => 765,
 				1038  => 985,
+				10001 => 145,
 				10011 => 210,
 				10051 => 380,
 				10071 => 680,
+				11006 => 540,
 				11016 => 605,
 				11056 => 775,
 				11076 => 1075,

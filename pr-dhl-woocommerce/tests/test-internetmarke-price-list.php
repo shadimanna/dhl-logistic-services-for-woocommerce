@@ -154,6 +154,27 @@ namespace {
 	pr_dhl_assert( 'Under PPL 61, 41 is replaced by 31', pr_dhl_call_private( $product_class, 'get_replacement_product', array( '41' ) ), '31' );
 	pr_dhl_assert( 'Under PPL 61, 10091 has no replacement', pr_dhl_call_private( $product_class, 'get_replacement_product', array( '10091' ) ), '' );
 	pr_dhl_assert( 'A retired product is still found for orders that have a stamp', pr_dhl_call_private( $product_class, 'find_product_in_any_price_list', array( '10091' ) )['name'], 'Maxibrief Intern. bis 2.000g GK' );
+
+	$standardbrief = array(
+		$v590  => array( 1 => 95, 1002 => 330, 1007 => 360, 1008 => 580, 10001 => 125, 11006 => 495 ),
+		$ppl61 => array( 1 => 115, 1002 => 350, 1007 => 380, 1008 => 600, 10001 => 145, 11006 => 540 ),
+	);
+	foreach ( $standardbrief as $list => $expected ) {
+		$prices = pr_dhl_call_private( $api_class, 'get_price_table', array( $list ) );
+		pr_dhl_assert( "Standardbrief prices in $list", array_intersect_key( $prices, $expected ), $expected );
+		pr_dhl_assert(
+			"Standardbrief variants resolve in $list",
+			array(
+				PR_DHL_WC_Order_Internetmarke::resolve_product_id( '1', array(), $list ),
+				PR_DHL_WC_Order_Internetmarke::resolve_product_id( '1', array( 'einschreiben_einwurf' ), $list ),
+				PR_DHL_WC_Order_Internetmarke::resolve_product_id( '1', array( 'einschreiben' ), $list ),
+				PR_DHL_WC_Order_Internetmarke::resolve_product_id( '1', array( 'einschreiben', 'rueckschein' ), $list ),
+				PR_DHL_WC_Order_Internetmarke::resolve_product_id( '10001', array(), $list ),
+				PR_DHL_WC_Order_Internetmarke::resolve_product_id( '10001', array( 'einschreiben' ), $list ),
+			),
+			array( 1, 1002, 1007, 1008, 10001, 11006 )
+		);
+	}
 	$pr_dhl_test_valid_from = null;
 
 	echo $failures ? "\n{$failures} failure(s)\n" : "\nAll tests passed\n";

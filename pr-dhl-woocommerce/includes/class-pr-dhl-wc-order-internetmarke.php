@@ -60,6 +60,17 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 			$domestic_services = array( 'einschreiben_einwurf', 'einschreiben', 'rueckschein' );
 
 			$v590 = array(
+				'1'     => array(
+					'name'     => 'Standardbrief',
+					'group'    => 'domestic',
+					'services' => $domestic_services,
+					'variants' => array(
+						'none'         => 1,
+						'einwurf'      => 1002,
+						'einschreiben' => 1007,
+						'rueckschein'  => 1008,
+					),
+				),
 				'11'    => array(
 					'name'     => 'Kompaktbrief',
 					'group'    => 'domestic',
@@ -118,6 +129,15 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 					'services' => array(),
 					'variants' => array(
 						'none' => 331,
+					),
+				),
+				'10001' => array(
+					'name'     => 'Standardbrief Intern. GK',
+					'group'    => 'international',
+					'services' => array( 'einschreiben' ),
+					'variants' => array(
+						'none'         => 10001,
+						'einschreiben' => 11006,
 					),
 				),
 				'10011' => array(
