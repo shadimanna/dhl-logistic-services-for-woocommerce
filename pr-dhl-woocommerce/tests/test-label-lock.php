@@ -193,6 +193,16 @@ namespace {
 	}
 
 	/**
+	 * Stub: the current user can manage orders.
+	 *
+	 * @param string $capability Capability.
+	 * @return bool
+	 */
+	function current_user_can( $capability ) {
+		return true;
+	}
+
+	/**
 	 * Stub of wp_unslash().
 	 *
 	 * @param mixed $value Value.
