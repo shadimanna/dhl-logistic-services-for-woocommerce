@@ -4,6 +4,10 @@
 	"author": "DHL",
 	"license": "GPL-2.0-or-later",
 	"main": "build/index.js",
+	"engines": {
+		"node": ">=24.15.0",
+		"npm": ">=11"
+	},
 	"scripts": {
 		"build": "npm run prebuild && composer install && wp-scripts build && npm run updatepo && npm run makejson && npm run makemo && composer install --no-dev && npm run archive",
 		"archive": "composer archive --file=dhl-for-woocommerce --format=zip",
@@ -27,9 +31,9 @@
 	"devDependencies": {
 		"@woocommerce/dependency-extraction-webpack-plugin": "^2.2.0",
 		"@woocommerce/eslint-plugin": "^2.2.0",
-		"@wordpress/env": "^10.35.0",
+		"@wordpress/env": "^12.4.1",
 		"@wordpress/prettier-config": "^2.25.13",
-		"@wordpress/scripts": "^30.15.0",
+		"@wordpress/scripts": "^37.3.0",
 		"prettier": "npm:wp-prettier@^2.6.2"
 	}
 }
