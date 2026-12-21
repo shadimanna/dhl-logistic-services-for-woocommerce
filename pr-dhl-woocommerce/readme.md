@@ -69,7 +69,7 @@ More detailed instructions on how to set up your store and configure it are cons
 == Changelog ==
 
 = 4.1.3 =
-* Tweak: Update the build tools to @wordpress/scripts 37 and @wordpress/env 12. Building the plugin from source now needs Node.js 24.15 or later.
+* Tweak: Update the development build tools to @wordpress/scripts 37 and @wordpress/env 12.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
