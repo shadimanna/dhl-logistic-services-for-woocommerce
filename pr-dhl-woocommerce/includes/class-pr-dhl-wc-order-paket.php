@@ -1302,25 +1302,43 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 			return $attachments;
 		}
 
+		/**
+		 * Create the DHL label when the order reaches the status set in "Create label on order status",
+		 * and add a private order note with the reason when it cannot be created.
+		 *
+		 * @param int      $order_id    The order ID.
+		 * @param string   $status_from The previous order status.
+		 * @param string   $status_to   The new order status.
+		 * @param WC_Order $order       The order.
+		 */
 		public function create_label_on_status_changed( $order_id, $status_from, $status_to, $order ) {
 
 			$status_setting = str_replace( 'wc-', '', $this->shipping_dhl_settings['dhl_create_label_on_status'] );
-			if ( $status_setting != $status_to ) {
-				return;
-			}
-
-			$messages = $this->process_bulk_actions( 'pr_dhl_create_labels', array( $order_id ) );
-
-			if ( ! empty( $this->get_dhl_label_tracking( $order_id ) ) ) {
+			if ( $status_setting !== $status_to ) {
 				return;
 			}
 
 			$order = $order instanceof WC_Order ? $order : wc_get_order( $order_id );
-			if ( ! $order ) {
-				return;
+
+			try {
+				$messages = $this->process_bulk_actions( 'pr_dhl_create_labels', array( $order_id ) );
+
+				if ( ! empty( $this->get_dhl_label_tracking( $order_id ) ) || ! $order ) {
+					return;
+				}
+
+				$reason = $this->get_auto_label_failure_reason( $order, (array) $messages );
+			} catch ( Exception $e ) {
+				if ( ! $order ) {
+					return;
+				}
+
+				$reason = $this->get_plain_text_reason( $e->getMessage() );
 			}
 
-			$reason = $this->get_auto_label_failure_reason( $order, (array) $messages );
+			if ( '' === $reason ) {
+				$reason = __( 'DHL did not return a reason. Create the label from the order to see the error.', 'dhl-for-woocommerce' );
+			}
 
 			$order->add_order_note(
 				/* translators: %s is the reason DHL gave for not creating the label */
@@ -1331,30 +1349,61 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 		}
 
 		/**
-		 * Find the order's own error among the label creation messages, without the "Order #X: " prefix.
+		 * Find the order's own errors among the label creation messages, without the "Order #X: " prefix.
+		 *
+		 * The prefix is built the way process_bulk_actions() builds it: escaped for a single label, or
+		 * filtered through wp_kses_post() for a batch.
+		 *
+		 * @since [*next-version*]
 		 *
 		 * @param WC_Order $order    The order the label was created for.
 		 * @param array    $messages The messages returned by process_bulk_actions().
 		 *
-		 * @return string The reason the label was not created.
+		 * @return string The reason the label was not created, or an empty string when none was given.
 		 */
 		protected function get_auto_label_failure_reason( $order, $messages ) {
-			/* translators: %1$s is the order number, %2$s is the error message */
-			$prefix = sprintf( __( 'Order #%1$s: %2$s', 'dhl-for-woocommerce' ), $order->get_order_number(), '' );
-			$errors = array();
+			$order_number = $order->get_order_number();
+			$prefixes     = array_unique(
+				array(
+					/* translators: %1$s is the order number, %2$s is the error message */
+					sprintf( esc_html__( 'Order #%1$s: %2$s', 'dhl-for-woocommerce' ), esc_html( $order_number ), '' ),
+					/* translators: %1$s is the order number, %2$s is the error message */
+					wp_kses_post( sprintf( __( 'Order #%1$s: %2$s', 'dhl-for-woocommerce' ), $order_number, '' ) ),
+				)
+			);
+			/* translators: %s is the order number */
+			$no_reason = sprintf( esc_html__( 'Order #%s: DHL label could not be created.', 'dhl-for-woocommerce' ), esc_html( $order_number ) );
+			$errors    = array();
 
 			foreach ( $messages as $message ) {
-				if ( isset( $message['type'], $message['message'] ) && 'error' === $message['type'] && 0 === strpos( $message['message'], $prefix ) ) {
-					$error    = wp_strip_all_tags( str_replace( '<', ' <', substr( $message['message'], strlen( $prefix ) ) ) );
-					$errors[] = trim( preg_replace( '/\s+/', ' ', $error ) );
+				if ( ! isset( $message['type'], $message['message'] ) || 'error' !== $message['type'] || $no_reason === $message['message'] ) {
+					continue;
+				}
+
+				foreach ( $prefixes as $prefix ) {
+					if ( '' !== $prefix && 0 === strpos( $message['message'], $prefix ) ) {
+						$errors[] = $this->get_plain_text_reason( substr( $message['message'], strlen( $prefix ) ) );
+						break;
+					}
 				}
 			}
 
-			$errors = array_filter( $errors );
+			return implode( ' ', array_filter( $errors ) );
+		}
 
-			return $errors
-				? implode( ' ', $errors )
-				: __( 'DHL did not return a reason. Check the DHL log for details.', 'dhl-for-woocommerce' );
+		/**
+		 * Turn a DHL error message, which may hold HTML and entities, into one line of plain text.
+		 *
+		 * @since [*next-version*]
+		 *
+		 * @param string $message The error message.
+		 *
+		 * @return string
+		 */
+		protected function get_plain_text_reason( $message ) {
+			$message = wp_strip_all_tags( str_replace( '<', ' <', (string) $message ) );
+
+			return trim( preg_replace( '/\s+/', ' ', html_entity_decode( $message, ENT_QUOTES, 'UTF-8' ) ) );
 		}
 
 		protected function get_tracking_link( $order_id ) {
