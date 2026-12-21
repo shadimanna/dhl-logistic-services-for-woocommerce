@@ -412,7 +412,7 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 		$preferred_services  = $dhl_parcel_services->get_dhl_parcel_services( $args );
 
 		$preferred_day_time                  = array();
-		$preferred_day_time['preferred_day'] = $this->get_dhl_preferred_day( $preferred_services );
+		$preferred_day_time['preferred_day'] = $this->get_dhl_preferred_day( $preferred_services, $exclude_working_days );
 
 		// Reset time locael
 		// setlocale(LC_TIME, $current_locale);
@@ -422,7 +422,35 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 		return $preferred_day_time;
 	}
 
-	protected function get_dhl_preferred_day( $preferred_services ) {
+	/**
+	 * Whether a delivery day falls on Sunday or on one of the excluded weekdays.
+	 *
+	 * @param string $date                 Date, as Y-m-d or with a time and offset (the date is read in that offset).
+	 * @param array  $exclude_working_days Excluded weekdays keyed by English short name, e.g. array( 'Fri' => 'fri' ).
+	 *
+	 * @return bool True when the day must not be offered or booked, also for an invalid date.
+	 */
+	public static function is_excluded_preferred_day( $date, $exclude_working_days = array() ) {
+		$day = date_create( (string) $date );
+
+		if ( ! $day ) {
+			return true;
+		}
+
+		$week_day = $day->format( 'D' );
+
+		return 'Sun' === $week_day || array_key_exists( $week_day, (array) $exclude_working_days );
+	}
+
+	/**
+	 * Builds the delivery day options from the DHL availableServices response.
+	 *
+	 * @param object $preferred_services   DHL availableServices response.
+	 * @param array  $exclude_working_days Excluded weekdays keyed by English short name.
+	 *
+	 * @return array Day name keyed by Y-m-d, with a leading 'none' option, or an empty array.
+	 */
+	protected function get_dhl_preferred_day( $preferred_services, $exclude_working_days = array() ) {
 		$day_of_week_arr = array(
 			'1' => esc_html__( 'Mon', 'dhl-for-woocommerce' ),
 			'2' => esc_html__( 'Tue', 'dhl-for-woocommerce' ),
@@ -436,17 +464,19 @@ class PR_DHL_API_Paket extends PR_DHL_API {
 		$preferred_days = array();
 		if ( isset( $preferred_services->preferredDay->available ) && $preferred_services->preferredDay->available && isset( $preferred_services->preferredDay->validDays ) ) {
 
-			foreach ( $preferred_services->preferredDay->validDays as $days_key => $days_value ) {
-				$temp_day_time = strtotime( $days_value->start );
+			foreach ( $preferred_services->preferredDay->validDays as $days_value ) {
+				// DHL sends local midnight with an offset (e.g. +01:00); converting it to UTC would move it to the day before.
+				if ( empty( $days_value->start ) || self::is_excluded_preferred_day( $days_value->start, $exclude_working_days ) ) {
+					continue;
+				}
 
-				$day_of_week = gmdate( 'N', $temp_day_time );
-				$week_date   = gmdate( 'Y-m-d', $temp_day_time );
-
-				$preferred_days[ $week_date ] = $day_of_week_arr[ $day_of_week ];
+				$day                                       = date_create( $days_value->start );
+				$preferred_days[ $day->format( 'Y-m-d' ) ] = $day_of_week_arr[ $day->format( 'N' ) ];
 			}
 
-			// Add none option
-			array_unshift( $preferred_days, esc_html__( 'none', 'dhl-for-woocommerce' ) );
+			if ( ! empty( $preferred_days ) ) {
+				array_unshift( $preferred_days, esc_html__( 'none', 'dhl-for-woocommerce' ) );
+			}
 		}
 
 		return $preferred_days;

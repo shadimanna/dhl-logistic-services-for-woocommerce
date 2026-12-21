@@ -912,7 +912,15 @@ namespace {
 			public function is_droppoint( $address_type, $address_1 ) {
 				return false;
 			}
+
+			public function get_dhl_preferred_day_exclusions() {
+				return array();
+			}
 		}
+	}
+
+	if ( ! class_exists( 'PR_DHL_API' ) ) {
+		abstract class PR_DHL_API {}
 	}
 
 	$pr_dhl_test_session  = new PR_DHL_Test_Session();
@@ -936,6 +944,7 @@ namespace {
 		}
 	}
 
+	require __DIR__ . '/../includes/pr-dhl-api/class-pr-dhl-api-paket.php';
 	require __DIR__ . '/../includes/class-pr-dhl-preferred-day-fee.php';
 	require __DIR__ . '/../includes/class-pr-dhl-extend-block-core.php';
 	require __DIR__ . '/../includes/front-end/class-pr-dhl-front-end-paket.php';

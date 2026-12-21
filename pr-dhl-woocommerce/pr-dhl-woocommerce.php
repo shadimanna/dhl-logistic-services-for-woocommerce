@@ -813,6 +813,28 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 				return;
 			}
 
+			$exclusion_work_day = $this->get_dhl_preferred_day_exclusions();
+
+			$cutoff_time = '12';
+			if ( ! empty( $shipping_dhl_settings['dhl_preferred_day_cutoff'] ) ) {
+				$cutoff_time = $shipping_dhl_settings['dhl_preferred_day_cutoff'];
+			}
+
+			return $dhl_obj->get_dhl_preferred_day_time( $postcode, $shipping_dhl_settings['dhl_account_num'], $cutoff_time, $exclusion_work_day );
+		}
+
+		/**
+		 * Weekdays excluded in the Delivery Day settings.
+		 *
+		 * @return array Excluded weekdays keyed by English short name, e.g. array( 'Fri' => 'fri' ).
+		 */
+		public function get_dhl_preferred_day_exclusions() {
+			try {
+				$shipping_dhl_settings = $this->get_shipping_dhl_settings();
+			} catch ( Exception $e ) {
+				return array();
+			}
+
 			$exclusion_work_day = array();
 			$work_days          = array(
 				'Mon' => 'mon',
@@ -826,17 +848,12 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 			foreach ( $work_days as $key => $value ) {
 				$exclusion_day = 'dhl_preferred_exclusion_' . $value;
 
-				if ( isset( $shipping_dhl_settings[ $exclusion_day ] ) && $shipping_dhl_settings[ $exclusion_day ] == 'yes' ) {
+				if ( isset( $shipping_dhl_settings[ $exclusion_day ] ) && 'yes' === $shipping_dhl_settings[ $exclusion_day ] ) {
 					$exclusion_work_day[ $key ] = $value;
 				}
 			}
 
-			$cutoff_time = '12';
-			if ( ! empty( $shipping_dhl_settings['dhl_preferred_day_cutoff'] ) ) {
-				$cutoff_time = $shipping_dhl_settings['dhl_preferred_day_cutoff'];
-			}
-
-			return $dhl_obj->get_dhl_preferred_day_time( $postcode, $shipping_dhl_settings['dhl_account_num'], $cutoff_time, $exclusion_work_day );
+			return $exclusion_work_day;
 		}
 
 		/**

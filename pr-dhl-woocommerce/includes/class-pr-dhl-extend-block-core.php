@@ -53,6 +53,10 @@ if ( ! class_exists( 'PR_DHL_Extend_Block_core' ) ) :
 			$dhl_label_options   = array();
 			// Only keep the preferred day when the order actually carries its fee, so a
 			// request that skipped the cart fee cannot book the paid service for free.
+			if ( ! empty( $pr_dhl_request_data['preferredDay'] ) && PR_DHL_API_Paket::is_excluded_preferred_day( wc_clean( $pr_dhl_request_data['preferredDay'] ), PR_DHL()->get_dhl_preferred_day_exclusions() ) ) {
+				throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException( 'pr_dhl_preferred_day_unavailable', esc_html__( 'The selected delivery day is not available. Please choose another day.', 'dhl-for-woocommerce' ), 400 );
+			}
+
 			if ( ! empty( $pr_dhl_request_data['preferredDay'] ) && $this->order_paid_preferred_day_fee( $order ) ) {
 				$dhl_label_options['pr_dhl_preferred_day'] = wc_clean( $pr_dhl_request_data['preferredDay'] );
 			}

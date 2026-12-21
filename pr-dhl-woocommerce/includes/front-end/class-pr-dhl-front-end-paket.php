@@ -501,6 +501,10 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 				}
 			}
 
+			if ( ! empty( $dhl_label_options['pr_dhl_preferred_day'] ) && PR_DHL_API_Paket::is_excluded_preferred_day( $dhl_label_options['pr_dhl_preferred_day'], PR_DHL()->get_dhl_preferred_day_exclusions() ) ) {
+				throw new Exception( esc_html__( 'The selected delivery day is not available. Please choose another day.', 'dhl-for-woocommerce' ) );
+			}
+
 			if ( isset( $dhl_label_options ) ) {
 
 				if ( isset( $dhl_label_options['pr_dhl_preferred_location_neighbor'] ) ) {

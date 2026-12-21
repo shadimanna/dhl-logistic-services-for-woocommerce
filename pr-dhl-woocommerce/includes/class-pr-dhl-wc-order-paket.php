@@ -1008,6 +1008,11 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 				$args['order_details']['invoice_num'] = (string) $order_id;
 			}
 
+			// Orders saved before the shop excluded a weekday can still carry it.
+			if ( ! empty( $args['order_details']['preferred_day'] ) && PR_DHL_API_Paket::is_excluded_preferred_day( $args['order_details']['preferred_day'], PR_DHL()->get_dhl_preferred_day_exclusions() ) ) {
+				$args['order_details']['preferred_day'] = '';
+			}
+
 			// if ( $this->is_crossborder_shipment( $order_id ) ) {
 			// $dhl_label_items['pr_dhl_description'] = $this->get_package_description( $order_id );
 			// $args['order_details']['description'] = $dhl_label_items['pr_dhl_description'];
