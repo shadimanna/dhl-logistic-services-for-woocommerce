@@ -926,7 +926,7 @@ if ( ! class_exists( 'PR_DHL_WC_Method_Paket' ) ) :
 				'dhl_shipper'                        => array(
 					'title'       => esc_html__( 'Shipper Address / Pickup Request Address', 'dhl-for-woocommerce' ),
 					'type'        => 'title',
-					'description' => esc_html__( 'Enter Shipper Address. This address is also used for Pickup Requests.<br/>Note: For pickup requests to be accepted, this address must match a pickup address saved to your DHL Portal.', 'dhl-for-woocommerce' ),
+					'description' => wp_kses_post( __( 'Enter Shipper Address. This address is also used for Pickup Requests.<br/>Note: For pickup requests to be accepted, this address must match a pickup address saved to your DHL Portal.', 'dhl-for-woocommerce' ) ),
 				),
 				'dhl_shipper_name'                   => array(
 					'title'       => esc_html__( 'Name', 'dhl-for-woocommerce' ),

@@ -571,11 +571,11 @@ if ( ! class_exists( 'PR_DHL_WC_Order' ) ) :
 			}
 
 			$return_label_number = $this->get_return_label_number( $order_id );
-			if ( $return_label_number ) {
-				if ( is_array( $return_label_number ) ) {
-					$return_label_number = implode( ', ', $return_label_number );
-				}
+			if ( is_array( $return_label_number ) ) {
+				$return_label_number = implode( ', ', array_filter( $return_label_number ) );
+			}
 
+			if ( $return_label_number ) {
 				/* translators: %s is the return label number */
 				$tracking_note_return_label = sprintf( esc_html__( "\n Return Label Number: %s", 'dhl-for-woocommerce' ), $return_label_number );
 				$tracking_note_new          = $tracking_note_new . $tracking_note_return_label;

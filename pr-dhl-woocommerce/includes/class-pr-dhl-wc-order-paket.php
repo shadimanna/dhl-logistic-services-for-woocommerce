@@ -1003,6 +1003,11 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 				}
 			}
 
+			// A delivery day saved at checkout that has since passed is shown as "none" on the order screen, and DHL rejects it.
+			if ( ! empty( $args['order_details']['preferred_day'] ) && $args['order_details']['preferred_day'] < current_time( 'Y-m-d' ) ) {
+				$args['order_details']['preferred_day'] = '';
+			}
+
 			// Bulk and status-change labels never render the order screen, which is where the invoice number gets its default.
 			if ( empty( $args['order_details']['invoice_num'] ) ) {
 				$args['order_details']['invoice_num'] = (string) $order_id;
