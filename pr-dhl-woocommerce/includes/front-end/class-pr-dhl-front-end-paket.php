@@ -41,9 +41,12 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 				'pr_dhl_preferred_neighbour_address' => esc_html__( 'Preferred Neighbor Address', 'dhl-for-woocommerce' ),
 			);
 
+			// The classic checkout saves preferred_location / preferred_neighbor, the block checkout location / neighbor.
 			$this->preferred_location_neighbor = array(
 				'preferred_location' => esc_html__( 'Location', 'dhl-for-woocommerce' ),
 				'preferred_neighbor' => esc_html__( 'Neighbor', 'dhl-for-woocommerce' ),
+				'location'           => esc_html__( 'Location', 'dhl-for-woocommerce' ),
+				'neighbor'           => esc_html__( 'Neighbor', 'dhl-for-woocommerce' ),
 			);
 
 			$this->cdp_service = array(
@@ -582,11 +585,7 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 						// NEED TO PLACE THESE ROWS BEFORE THE PAYMENT METHOD
 						$new_rows[ $key ]['label'] = $value . ':';
 
-						if ( isset( $this->preferred_location_neighbor[ $dhl_label_options[ $key ] ] ) ) {
-							$new_rows[ $key ]['value'] = $this->preferred_location_neighbor[ $dhl_label_options[ $key ] ];
-						} else {
-							$new_rows[ $key ]['value'] = $dhl_label_options[ $key ];
-						}
+						$new_rows[ $key ]['value'] = $this->get_preferred_service_display_value( $key, $dhl_label_options[ $key ] );
 					}
 				}
 				if ( ! empty( $new_rows ) ) {
@@ -606,6 +605,53 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 			}
 
 			return $total_rows;
+		}
+
+		/**
+		 * The text shown to the customer for a saved preferred service value.
+		 *
+		 * @param string $key   The preferred service key, such as pr_dhl_preferred_day.
+		 * @param string $value The value saved on the order.
+		 *
+		 * @return string
+		 *
+		 * @since 4.1.3
+		 */
+		protected function get_preferred_service_display_value( $key, $value ) {
+			if ( 'pr_dhl_preferred_location_neighbor' === $key && isset( $this->preferred_location_neighbor[ $value ] ) ) {
+				return $this->preferred_location_neighbor[ $value ];
+			}
+
+			if ( 'pr_dhl_preferred_day' === $key ) {
+				return self::format_preferred_day( $value );
+			}
+
+			return $value;
+		}
+
+		/**
+		 * A saved delivery day (Y-m-d) in the shop's date format.
+		 *
+		 * @param string $day The saved delivery day.
+		 *
+		 * @return string The formatted day, or the value as saved when it is not a Y-m-d date.
+		 *
+		 * @since 4.1.3
+		 */
+		public static function format_preferred_day( $day ) {
+			if ( ! is_string( $day ) ) {
+				return $day;
+			}
+
+			// A calendar day without a time: parse and format it in UTC so it never shifts to another day.
+			$utc  = new DateTimeZone( 'UTC' );
+			$date = DateTime::createFromFormat( '!Y-m-d', $day, $utc );
+
+			if ( ! $date || $date->format( 'Y-m-d' ) !== $day ) {
+				return $day;
+			}
+
+			return wp_date( wc_date_format(), $date->getTimestamp(), $utc );
 		}
 
 		private function array_insert( &$array, $position, $insert_array ) {
