@@ -140,7 +140,7 @@ class PR_DHL_API_Internetmarke {
 	 * PDF when a download failed after a successful purchase, or when the original
 	 * link expired.
 	 *
-	 * @param  string $shop_order_id The shopOrderId used at checkout (the WC order ID).
+	 * @param  string $shop_order_id Deutsche Post's shopOrderId from the checkout response (the WC order ID for stamps saved by earlier versions).
 	 * @return array  { shop_order_id: string, remote_link: string, tracking_number: string }
 	 * @throws Exception             When the cart cannot be retrieved.
 	 */
@@ -158,7 +158,7 @@ class PR_DHL_API_Internetmarke {
 	 * or cart-retrieval response.
 	 *
 	 * @param  object|null $result        Decoded CheckoutShoppingCartPDFResponse.
-	 * @param  string      $shop_order_id The shopOrderId this voucher belongs to.
+	 * @param  string      $shop_order_id Fallback shopOrderId when the response carries none.
 	 * @return array       { shop_order_id: string, remote_link: string, tracking_number: string }
 	 */
 	protected function extract_voucher( $result, $shop_order_id ) {
@@ -169,6 +169,13 @@ class PR_DHL_API_Internetmarke {
 		);
 
 		if ( is_object( $result ) ) {
+			// Deutsche Post assigns its own shopOrderId at checkout; only that one can be retrieved later.
+			if ( isset( $result->shoppingCart ) && is_object( $result->shoppingCart ) && ! empty( $result->shoppingCart->shopOrderId ) ) {
+				$voucher['shop_order_id'] = (string) $result->shoppingCart->shopOrderId;
+			} else {
+				$this->log( 'Deutsche Post returned no shopOrderId; keeping ' . $shop_order_id . '.' );
+			}
+
 			if ( ! empty( $result->link ) ) {
 				$voucher['remote_link'] = (string) $result->link;
 			}

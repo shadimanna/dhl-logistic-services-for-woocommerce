@@ -580,7 +580,7 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 					// A charge is already recorded for this order. Never purchase again —
 					// recover the (possibly expired) document via the documented read-only
 					// GET endpoint, which returns a fresh link without charging.
-					$voucher = $im_api->retrieve_label( $voucher['shop_order_id'] );
+					$voucher = $this->retrieve_label_voucher( $im_api, $order_id, $voucher['shop_order_id'] );
 					$this->save_label_voucher( $order_id, $voucher );
 				}
 
@@ -844,6 +844,34 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 
 			$order->delete_meta_data( self::LABEL_VOUCHER_META );
 			$order->save();
+		}
+
+		/**
+		 * Re-fetch a bought stamp from Deutsche Post without charging again.
+		 *
+		 * Stamps bought with earlier versions were saved under the WooCommerce order ID
+		 * instead of Deutsche Post's shopOrderId. When Deutsche Post does not know that ID,
+		 * the merchant is told where to get the stamp instead.
+		 *
+		 * @param PR_DHL_API_Internetmarke $im_api        Internetmarke API.
+		 * @param int                      $order_id      WooCommerce order ID.
+		 * @param string                   $shop_order_id Saved shopOrderId.
+		 * @return array { shop_order_id: string, remote_link: string, tracking_number: string }
+		 * @throws Exception When Deutsche Post cannot return the stamp.
+		 */
+		protected function retrieve_label_voucher( $im_api, $order_id, $shop_order_id ) {
+			try {
+				return $im_api->retrieve_label( $shop_order_id );
+			} catch ( Exception $e ) {
+				// Client::extract_error_message() starts the message with the API error title.
+				if ( (string) $order_id !== (string) $shop_order_id || 0 !== strpos( $e->getMessage(), 'unknownShopOrderId' ) ) {
+					throw $e;
+				}
+
+				PR_DHL()->log_msg( '[INTERNETMARKE] Deutsche Post does not know the stamp saved under the WooCommerce order ID for order ' . $order_id . ': ' . $e->getMessage() );
+
+				throw new Exception( esc_html__( 'Deutsche Post could not find this stamp because it was saved under the WooCommerce order number by an earlier plugin version. It is paid: download it from your purchases in the Deutsche Post Portokasse. You were not charged again.', 'dhl-for-woocommerce' ) );
+			}
 		}
 
 		/**
