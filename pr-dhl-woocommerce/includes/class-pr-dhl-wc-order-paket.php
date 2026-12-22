@@ -219,7 +219,7 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 					if ( $preferred_day_time ) {
 						$preferred_days = $preferred_day_time['preferred_day'];
 						$preferred_days = array_keys( $preferred_days );
-						$preferred_days = array_combine( $preferred_days, $preferred_days );
+						$preferred_days = array_combine( $preferred_days, array_map( array( 'PR_DHL_Front_End_Paket', 'format_preferred_day' ), $preferred_days ) );
 					}
 				} catch ( Exception $e ) {
 					// catch exception
