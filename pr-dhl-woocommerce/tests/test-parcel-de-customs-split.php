@@ -175,6 +175,9 @@ namespace {
 		array( '1x sofa @ 33.34, 1x cushion @ 3.34', '1x sofa @ 33.33, 1x cushion @ 3.34', '1x sofa @ 33.33, 1x cushion @ 3.33', 'total 110.01' )
 	);
 
+	pr_dhl_split( array( 'lamp' => array( 2.5, 1, '19.99' ) ), array( 3.0, 2.8 ) );
+	pr_dhl_assert( 'one bulky item in two boxes: a value with float noise still adds up', pr_dhl_declared_values(), array( '1x lamp @ 10.00', '1x lamp @ 9.99', 'total 19.99' ) );
+
 	pr_dhl_split( array( 'kettle' => array( 1.2, 2, '30.00' ), 'book' => array( 0.4, 3, '12.50' ) ), array( 2.0, 2.0 ) );
 	pr_dhl_assert( 'split units keep their full unit value', pr_dhl_declared_values()[2], 'total 97.50' );
 
