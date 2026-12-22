@@ -849,9 +849,9 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 		/**
 		 * Re-fetch a bought stamp from Deutsche Post without charging again.
 		 *
-		 * Stamps bought before 4.1.3 were saved with the WooCommerce order ID instead of
-		 * Deutsche Post's shopOrderId, which Deutsche Post may not know. When it refuses
-		 * one of those, the merchant is told where to get the stamp instead.
+		 * Stamps bought with earlier versions were saved under the WooCommerce order ID
+		 * instead of Deutsche Post's shopOrderId. When Deutsche Post does not know that ID,
+		 * the merchant is told where to get the stamp instead.
 		 *
 		 * @param PR_DHL_API_Internetmarke $im_api        Internetmarke API.
 		 * @param int                      $order_id      WooCommerce order ID.
@@ -863,13 +863,14 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Internetmarke' ) ) :
 			try {
 				return $im_api->retrieve_label( $shop_order_id );
 			} catch ( Exception $e ) {
-				if ( (string) $order_id !== (string) $shop_order_id ) {
+				// Client::extract_error_message() starts the message with the API error title.
+				if ( (string) $order_id !== (string) $shop_order_id || 0 !== strpos( $e->getMessage(), 'unknownShopOrderId' ) ) {
 					throw $e;
 				}
 
-				PR_DHL()->log_msg( '[INTERNETMARKE] Could not retrieve the stamp bought before 4.1.3 for order ' . $order_id . ': ' . $e->getMessage() );
+				PR_DHL()->log_msg( '[INTERNETMARKE] Deutsche Post does not know the stamp saved under the WooCommerce order ID for order ' . $order_id . ': ' . $e->getMessage() );
 
-				throw new Exception( esc_html__( 'Deutsche Post could not find this stamp. It was bought with an earlier version of the plugin, which did not save Deutsche Post\'s order number. The stamp is paid: download it from your purchases in the Deutsche Post Portokasse. You were not charged again.', 'dhl-for-woocommerce' ) );
+				throw new Exception( esc_html__( 'Deutsche Post could not find this stamp because it was saved under the WooCommerce order number by an earlier plugin version. It is paid: download it from your purchases in the Deutsche Post Portokasse. You were not charged again.', 'dhl-for-woocommerce' ) );
 			}
 		}
 

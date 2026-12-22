@@ -46,9 +46,22 @@ namespace {
 	 * Internetmarke API stub: returns a voucher for the shopOrderId, or throws.
 	 */
 	class PR_DHL_Test_Internetmarke_API {
+		/** @var string[] shopOrderIds passed to retrieve_label(). */
 		public $requested = array();
-		public $error     = '';
 
+		/** @var string Error message to throw; empty to succeed. */
+		public $error = '';
+
+		/** @var string shopOrderId Deutsche Post answers with; empty to echo the requested one. */
+		public $returned_id = '';
+
+		/**
+		 * Return a voucher for the shopOrderId, or throw the configured error.
+		 *
+		 * @param string $shop_order_id Requested shopOrderId.
+		 * @return array
+		 * @throws Exception When $error is set.
+		 */
 		public function retrieve_label( $shop_order_id ) {
 			$this->requested[] = $shop_order_id;
 
@@ -57,7 +70,7 @@ namespace {
 			}
 
 			return array(
-				'shop_order_id'   => (string) $shop_order_id,
+				'shop_order_id'   => '' !== $this->returned_id ? $this->returned_id : (string) $shop_order_id,
 				'remote_link'     => 'https://example.com/voucher.pdf',
 				'tracking_number' => '',
 			);
@@ -122,6 +135,9 @@ namespace {
 		printf( "[FAIL] %s\n       got=%s\n       want=%s\n", $label, var_export( $got, true ), var_export( $want, true ) );
 	}
 
+	$unknown_id = "unknownShopOrderId (Order with ID '632' not found.)";
+	$http_error = 'INTERNETMARKE retrieve request failed with HTTP 500.';
+
 	// Checkout response as Deutsche Post returns it: its own shopOrderId, not the WooCommerce order ID.
 	$checkout = json_decode( '{"link":"https://example.com/voucher.pdf","shoppingCart":{"shopOrderId":"1255516153","voucherList":[{"voucherId":"A0011","trackId":"RR123456789DE"}]}}' );
 
@@ -129,34 +145,48 @@ namespace {
 	pr_dhl_assert( 'Checkout response: Deutsche Post shopOrderId is saved', $voucher['shop_order_id'], '1255516153' );
 	pr_dhl_assert( 'Checkout response: document link is saved', $voucher['remote_link'], 'https://example.com/voucher.pdf' );
 	pr_dhl_assert( 'Checkout response: tracking number is saved', $voucher['tracking_number'], 'RR123456789DE' );
+	pr_dhl_assert( 'Checkout response: nothing is logged', $pr_dhl_test_log, array() );
 
 	$numeric = json_decode( '{"link":"https://example.com/voucher.pdf","shoppingCart":{"shopOrderId":1255516153}}' );
 	pr_dhl_assert( 'Numeric shopOrderId is saved as a string', pr_dhl_extract_voucher( $numeric, '632' )['shop_order_id'], '1255516153' );
 
 	$no_cart = json_decode( '{"link":"https://example.com/voucher.pdf"}' );
 	pr_dhl_assert( 'Response without shopOrderId falls back to the given ID', pr_dhl_extract_voucher( $no_cart, '632' )['shop_order_id'], '632' );
+	pr_dhl_assert( 'Response without shopOrderId is logged', 1 === count( $pr_dhl_test_log ) && false !== strpos( $pr_dhl_test_log[0], 'no shopOrderId' ), true );
+
+	$bad_cart = json_decode( '{"link":"https://example.com/voucher.pdf","shoppingCart":"unexpected"}' );
+	pr_dhl_assert( 'Non-object shoppingCart falls back to the given ID', pr_dhl_extract_voucher( $bad_cart, '632' )['shop_order_id'], '632' );
 	pr_dhl_assert( 'Empty response falls back to the given ID', pr_dhl_extract_voucher( null, '632' )['shop_order_id'], '632' );
 
 	// Stamp bought with this fix: Retrieve document asks for Deutsche Post's shopOrderId.
-	$api    = new PR_DHL_Test_Internetmarke_API();
-	$result = pr_dhl_retrieve( $api, 632, '1255516153' );
+	$pr_dhl_test_log = array();
+	$api             = new PR_DHL_Test_Internetmarke_API();
+	$result          = pr_dhl_retrieve( $api, 632, '1255516153' );
 	pr_dhl_assert( 'New stamp: retrieved with the Deutsche Post shopOrderId', $api->requested, array( '1255516153' ) );
 	pr_dhl_assert( 'New stamp: voucher is returned', is_array( $result ) ? $result['remote_link'] : $result, 'https://example.com/voucher.pdf' );
 
-	$api->error = 'unknownShopOrderId';
-	pr_dhl_assert( 'New stamp: other refusals keep the Deutsche Post message', pr_dhl_retrieve( $api, 632, '1255516153' ), 'unknownShopOrderId' );
+	$api->error = $unknown_id;
+	pr_dhl_assert( 'New stamp: unknownShopOrderId keeps the Deutsche Post message', pr_dhl_retrieve( $api, 632, '1255516153' ), $unknown_id );
+	$api->error = $http_error;
+	pr_dhl_assert( 'New stamp: other errors keep their message', pr_dhl_retrieve( $api, 632, '1255516153' ), $http_error );
 	pr_dhl_assert( 'New stamp: nothing extra is logged', $pr_dhl_test_log, array() );
 
-	// Stamp bought before the fix: the WooCommerce order ID is still tried first.
-	$api    = new PR_DHL_Test_Internetmarke_API();
-	$result = pr_dhl_retrieve( $api, 632, '632' );
+	// Stamp saved under the WooCommerce order ID: still tried with that ID first.
+	$api              = new PR_DHL_Test_Internetmarke_API();
+	$api->returned_id = '1255516153';
+	$result           = pr_dhl_retrieve( $api, 632, '632' );
 	pr_dhl_assert( 'Old stamp: still retrieved with the saved WooCommerce order ID', $api->requested, array( '632' ) );
-	pr_dhl_assert( 'Old stamp: voucher is returned when Deutsche Post knows it', is_array( $result ), true );
+	pr_dhl_assert( 'Old stamp: Deutsche Post shopOrderId from the answer replaces the saved ID', is_array( $result ) ? $result['shop_order_id'] : $result, '1255516153' );
 
-	$api->error = 'unknownShopOrderId';
+	$api->error = $http_error;
+	pr_dhl_assert( 'Old stamp: other errors keep their message', pr_dhl_retrieve( $api, 632, '632' ), $http_error );
+	pr_dhl_assert( 'Old stamp: other errors log nothing extra', $pr_dhl_test_log, array() );
+
+	$api->error = $unknown_id;
 	$message    = pr_dhl_retrieve( $api, 632, '632' );
 	pr_dhl_assert( 'Old stamp refused: merchant is sent to the Portokasse', false !== strpos( $message, 'Deutsche Post Portokasse' ), true );
 	pr_dhl_assert( 'Old stamp refused: merchant is told there was no second charge', false !== strpos( $message, 'not charged again' ), true );
+	pr_dhl_assert( 'Old stamp refused: message has no characters esc_html__ would encode', $message === htmlspecialchars( $message, ENT_QUOTES ), true );
 	pr_dhl_assert( 'Old stamp refused: the Deutsche Post error is logged', 1 === count( $pr_dhl_test_log ) && false !== strpos( $pr_dhl_test_log[0], 'unknownShopOrderId' ), true );
 
 	echo $failures ? "\n{$failures} failure(s)\n" : "\nAll tests passed\n";
