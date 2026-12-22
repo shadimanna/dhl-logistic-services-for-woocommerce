@@ -610,13 +610,12 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 		/**
 		 * The text shown to the customer for a saved preferred service value.
 		 *
-		 * The drop-off choice shows the label the checkout uses and the delivery day uses the
-		 * shop's date format. Other values, and values that do not match, are shown as saved.
-		 *
 		 * @param string $key   The preferred service key, such as pr_dhl_preferred_day.
 		 * @param string $value The value saved on the order.
 		 *
 		 * @return string
+		 *
+		 * @since 4.1.3
 		 */
 		protected function get_preferred_service_display_value( $key, $value ) {
 			if ( 'pr_dhl_preferred_location_neighbor' === $key && isset( $this->preferred_location_neighbor[ $value ] ) ) {
@@ -633,16 +632,20 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 		/**
 		 * A saved delivery day (Y-m-d) in the shop's date format.
 		 *
-		 * The day is a calendar date without a time, so it is read and formatted in UTC to
-		 * keep it on the same day whatever the site's time zone.
-		 *
 		 * @param string $day The saved delivery day.
 		 *
 		 * @return string The formatted day, or the value as saved when it is not a Y-m-d date.
+		 *
+		 * @since 4.1.3
 		 */
 		public static function format_preferred_day( $day ) {
+			if ( ! is_string( $day ) ) {
+				return $day;
+			}
+
+			// A calendar day without a time: parse and format it in UTC so it never shifts to another day.
 			$utc  = new DateTimeZone( 'UTC' );
-			$date = DateTime::createFromFormat( '!Y-m-d', (string) $day, $utc );
+			$date = DateTime::createFromFormat( '!Y-m-d', $day, $utc );
 
 			if ( ! $date || $date->format( 'Y-m-d' ) !== $day ) {
 				return $day;

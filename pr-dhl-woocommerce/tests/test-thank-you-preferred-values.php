@@ -97,6 +97,8 @@ namespace {
 	}
 
 	require __DIR__ . '/../includes/front-end/class-pr-dhl-front-end-paket.php';
+	require __DIR__ . '/../includes/abstract-pr-dhl-wc-order.php';
+	require __DIR__ . '/../includes/class-pr-dhl-wc-order-paket.php';
 
 	$failures = 0;
 
@@ -172,11 +174,23 @@ namespace {
 	pr_dhl_assert( 'Delivery day follows a German date format', pr_dhl_rows( array( 'pr_dhl_preferred_day' => '2026-12-24' ) ), array( 'Delivery Day:' => '24.12.2026' ) );
 
 	date_default_timezone_set( 'Pacific/Kiritimati' );
-	pr_dhl_assert( 'Delivery day stays on the same day in any server time zone', PR_DHL_Front_End_Paket::format_preferred_day( '2026-12-24' ), '24.12.2026' );
+	pr_dhl_assert( 'Delivery day is parsed as the same calendar day in any PHP time zone (wp_date is stubbed)', PR_DHL_Front_End_Paket::format_preferred_day( '2026-12-24' ), '24.12.2026' );
 	date_default_timezone_set( 'UTC' );
 
 	pr_dhl_assert( 'A day that is not a Y-m-d date is shown as saved', PR_DHL_Front_End_Paket::format_preferred_day( '2026-02-30' ), '2026-02-30' );
 	pr_dhl_assert( 'Free text is shown as saved', PR_DHL_Front_End_Paket::format_preferred_day( 'Thu' ), 'Thu' );
+	pr_dhl_assert( 'A value that is not a string is returned as saved', PR_DHL_Front_End_Paket::format_preferred_day( array( '2026-12-24' ) ), array( '2026-12-24' ) );
+
+	// The DHL day lookup returns the days keyed by Y-m-d, with "none" unshifted to key 0.
+	$day_options = new \ReflectionMethod( \PR_DHL_WC_Order_Paket::class, 'get_preferred_day_options' );
+	$day_options->setAccessible( true );
+	$order_paket = ( new \ReflectionClass( \PR_DHL_WC_Order_Paket::class ) )->newInstanceWithoutConstructor();
+	pr_dhl_assert(
+		'Order screen Delivery Day options keep the Y-m-d values and show the shop date format',
+		$day_options->invoke( $order_paket, array( 0 => 'none', '2026-12-24' => 'Thu', '2026-12-28' => 'Mon' ) ),
+		array( 0 => 0, '2026-12-24' => '24.12.2026', '2026-12-28' => '28.12.2026' )
+	);
+	pr_dhl_assert( 'Order screen Delivery Day options are empty without days', $day_options->invoke( $order_paket, array() ), array() );
 
 	$rows = ( new PR_DHL_Front_End_Paket() )->display_dhl_preferred_free_services_values(
 		array(
