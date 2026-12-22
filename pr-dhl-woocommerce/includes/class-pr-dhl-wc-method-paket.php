@@ -377,7 +377,7 @@ if ( ! class_exists( 'PR_DHL_WC_Method_Paket' ) ) :
 				'dhl_email_notification'            => array(
 					'title'       => esc_html__( 'Send Customer Email', 'dhl-for-woocommerce' ),
 					'type'        => 'select',
-					'description' => esc_html__( 'Please select whether to send the customer\'s email to DHL or not. "Customer Confirmation" displays a confirmation on the checkout page and "Confirmed via terms & condition" assumes confirmation via the website terms & conditions. The block checkout has no confirmation checkbox, so with "Customer confirmation" its orders do not send the email. Post Office addresses without a Post Number always send the email, because DHL requires one of the two.', 'dhl-for-woocommerce' ),
+					'description' => esc_html__( 'Please select whether to send the customer\'s email to DHL or not. "Customer Confirmation" displays a confirmation on the checkout page and "Confirmed via terms & condition" assumes confirmation via the website terms & conditions.', 'dhl-for-woocommerce' ) . ' ' . esc_html__( 'The block checkout has no confirmation checkbox, and the classic checkout shows it only for German addresses, so with "Customer confirmation" those orders do not send the email address. Post Office addresses without a Post Number always send the email address, because DHL requires one of the two.', 'dhl-for-woocommerce' ),
 					'options'     => array(
 						'no'        => esc_html__( 'Do not send', 'dhl-for-woocommerce' ),
 						'yes'       => esc_html__( 'Customer confirmation', 'dhl-for-woocommerce' ),
