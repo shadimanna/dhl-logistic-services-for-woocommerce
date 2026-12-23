@@ -70,6 +70,14 @@ class Item_Info {
 	public $items;
 
 	/**
+	 * For a multi-package international shipment: the units of each item, by item index, that each
+	 * package declares for customs. Set when the customs items are split across the packages.
+	 *
+	 * @var array[]
+	 */
+	public $package_quantities = array();
+
+	/**
 	 * For international shipments, this array contains information necessary for customs about the exported goods.
 	 *
 	 * @var array.

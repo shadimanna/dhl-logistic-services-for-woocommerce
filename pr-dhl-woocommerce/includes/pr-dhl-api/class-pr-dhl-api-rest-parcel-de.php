@@ -911,12 +911,48 @@ class PR_DHL_API_REST_Parcel_DE extends PR_DHL_API_REST_Paket {
 		}
 
 		$this->record_paperless_customs_result( $args['order_details']['order_id'], $item_info );
+		$this->add_package_customs_note( $args, $item_info );
 
 		if ( ! empty( $item_response['warnings'] ) ) {
 			$label_tracking_info['dhl_label_warnings'] = $item_response['warnings'];
 		}
 
 		return $label_tracking_info;
+	}
+
+	/**
+	 * Adds an order note listing the items each package declares for customs, when a multi-package
+	 * international label split them by weight, so the merchant can check each box holds what it declares.
+	 *
+	 * @param array     $args      The label request args.
+	 * @param Item_Info $item_info The shipment's item info.
+	 *
+	 * @return void
+	 */
+	protected function add_package_customs_note( $args, Item_Info $item_info ) {
+		$order = wc_get_order( $args['order_details']['order_id'] );
+		if ( empty( $item_info->package_quantities ) || ! $order ) {
+			return;
+		}
+
+		$order_items = array_values( $args['items'] );
+		$packages    = array();
+		foreach ( $item_info->package_quantities as $i => $quantities ) {
+			$lines = array();
+			foreach ( $quantities as $index => $quantity ) {
+				$product = ! empty( $order_items[ $index ]['product_id'] ) ? wc_get_product( $order_items[ $index ]['product_id'] ) : null;
+				$name    = $product ? $product->get_name() : $item_info->items[ $index ]['itemDescription'];
+				$lines[] = sprintf( '%d × %s', $quantity, $name );
+			}
+
+			/* translators: 1: package number, 2: list of items such as "2 × Book, 1 × Lamp" */
+			$packages[] = sprintf( __( 'Package %1$d: %2$s', 'dhl-for-woocommerce' ), $i + 1, implode( ', ', $lines ) );
+		}
+
+		$order->add_order_note(
+			/* translators: %s: the items of each package */
+			sprintf( __( 'The DHL customs declarations were split across the packages by weight. Make sure each package holds the items it declares: %s', 'dhl-for-woocommerce' ), implode( '; ', $packages ) )
+		);
 	}
 
 	/**
