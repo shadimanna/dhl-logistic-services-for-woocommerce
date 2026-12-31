@@ -76,6 +76,7 @@ More detailed instructions on how to set up your store and configure it are cons
 * Tweak: WooCommerce 11.4 compatibility.
 * Tweak: Deutsche Post Internetmarke switches to the new Deutsche Post prices and products (PPL 61) on 1 January 2027 and keeps the current prices until then.
 * Add: Deutsche Post Internetmarke now offers Standardbrief and Standardbrief Intern. GK, with and without EINSCHREIBEN.
+* Tweak: Show the German DHL business customer registration link to admins who use WordPress in German.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
