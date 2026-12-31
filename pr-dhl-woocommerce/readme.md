@@ -7,7 +7,7 @@ Requires PHP: 7.4
 Requires at least: 6.8
 Tested up to: 7.1
 WC requires at least: 10.7
-WC tested up to: 11.1
+WC tested up to: 11.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,6 +73,7 @@ More detailed instructions on how to set up your store and configure it are cons
 * Fix: When DHL can't cancel the shipment, Delete Label now keeps the label on the order and shows DHL's error so you can try again, instead of removing it while the shipment is still active, which could lead to duplicate labels. A live label can't be deleted while sandbox mode is on, and a missing label file no longer blocks deleting a label.
 * Fix: International labels with multiple packages: each package now declares only its own items in the customs declaration, so DHL no longer rejects them.
 * Fix: "Send Customer Email" now follows each order's consent: clicking Update no longer stops DHL's shipment notification emails, and without the customer's confirmation, or with "Do not send", the customer's email is left out of the label request ("Do not send" for the phone too).
+* Tweak: WooCommerce 11.4 compatibility.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
