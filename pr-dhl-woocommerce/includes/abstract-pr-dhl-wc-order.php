@@ -390,11 +390,12 @@ if ( ! class_exists( 'PR_DHL_WC_Order' ) ) :
 		}
 
 		/**
-		 * Delete label in process
+		 * Delete the order's label at DHL, then remove the local label record.
 		 *
 		 * @param Int $order_id ID of the order object.
 		 *
-		 * @return String.
+		 * @return String The (first) deleted tracking number, or an empty string when the order has none.
+		 * @throws Exception When DHL could not cancel a shipment.
 		 */
 		public function processing_delete_label( $order_id ) {
 			$args = $this->delete_label_args( $order_id );
@@ -406,18 +407,40 @@ if ( ! class_exists( 'PR_DHL_WC_Order' ) ) :
 
 			$dhl_obj = PR_DHL()->get_dhl_factory();
 
-			// Delete meta data first in case there is an error with the API call.
-			$this->delete_dhl_label_tracking( $order_id );
+			$tracking_numbers = array_values( (array) $args['tracking_number'] );
+			$last_index       = count( $tracking_numbers ) - 1;
 
-			if ( is_array( $args['tracking_number'] ) ) {
-				foreach ( $args['tracking_number'] as $tracking_number ) {
-					$del_label_args                    = $args;
-					$del_label_args['tracking_number'] = $tracking_number;
-					$dhl_obj->delete_dhl_label( $del_label_args );
+			foreach ( $tracking_numbers as $index => $tracking_number ) {
+				$del_label_args                    = $args;
+				$del_label_args['tracking_number'] = $tracking_number;
+
+				// All packages share one label file, so it is only removed with the last package, once the others are cancelled.
+				if ( $index < $last_index ) {
+					unset( $del_label_args['label_path'], $del_label_args['return_label_path'] );
 				}
-			} else {
-				$dhl_obj->delete_dhl_label( $args );
+
+				try {
+					$dhl_obj->delete_dhl_label( $del_label_args );
+				} catch ( Exception $e ) {
+					if ( 0 === $index ) {
+						throw $e;
+					}
+
+					throw new Exception(
+						wp_kses_post(
+							sprintf(
+								/* translators: 1: the error from DHL, 2: comma-separated shipment numbers that DHL already cancelled. */
+								__( '%1$s Already cancelled at DHL: %2$s. Do not use the label for these packages.', 'dhl-for-woocommerce' ),
+								$e->getMessage(),
+								implode( ', ', array_slice( $tracking_numbers, 0, $index ) )
+							)
+						)
+					);
+				}
 			}
+
+			// Only now, so a failed cancellation keeps the label on the order for a retry instead of a duplicate.
+			$this->delete_dhl_label_tracking( $order_id );
 
 			$tracking_number_to_delete_note = is_array( $args['tracking_number'] ) ? $args['tracking_number'][0] : $args['tracking_number'];
 
