@@ -113,6 +113,10 @@ More detailed instructions on how to set up your store and configure it are cons
 * Tweak: Add tutorial videos to the plugin description.
 * Fix: The checkout no longer sends parcel shop searches while Packstation, Parcelshop and Post Office are disabled.
 * Fix: The block checkout no longer shows the DHL Preferred Delivery box, or requests its data, while Delivery Day, Preferred Location and Preferred Neighbour are disabled.
+* Tweak: Update the development build tools to @wordpress/scripts 37 and @wordpress/env 12.
+* Fix: The tracking note on multi-package labels without return labels no longer ends with an empty "Return Label Number:".
+* Fix: Bulk label creation no longer fails on orders whose delivery day chosen at checkout has passed; the label is created without a delivery day, as the order screen shows.
+* Fix: The Shipper Address settings description shows a line break instead of a literal "<br/>".
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
