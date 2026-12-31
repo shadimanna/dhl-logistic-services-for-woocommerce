@@ -109,7 +109,7 @@ More detailed instructions on how to set up your store and configure it are cons
 * Fix: Deutsche Post Internetmarke: "Retrieve document" now gets a paid stamp whose PDF didn't download, without charging again.
 * Fix: The order received page and emails show the drop-off choice as "Location" or "Neighbor" and the delivery day in the shop's date format.
 * Fix: The tracking note on multi-package labels without return labels no longer ends with an empty "Return Label Number:".
-* Fix: The Shipper Address settings description shows a line break instead of a literal "<br/>".
+* Fix: The Shipper Address settings description shows a line break instead of raw HTML.
 * Tweak: Deutsche Post Internetmarke switches to the new prices and products (PPL 61) on 1 January 2027 and keeps the current prices until then.
 * Tweak: WooCommerce 11.4 compatibility.
 * Tweak: Show the German DHL business customer registration link to admins using WordPress in German.
