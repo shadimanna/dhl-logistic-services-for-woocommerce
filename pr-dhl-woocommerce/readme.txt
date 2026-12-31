@@ -77,6 +77,7 @@ More detailed instructions on how to set up your store and configure it are cons
 
 = 4.1.3 =
 * Fix: Check user permissions on label actions.
+* Fix: Clicking Generate Label twice, or in two tabs, no longer creates and charges a second DHL label.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
