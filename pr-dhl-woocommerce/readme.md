@@ -74,6 +74,8 @@ More detailed instructions on how to set up your store and configure it are cons
 * Fix: International labels with multiple packages: each package now declares only its own items in the customs declaration, so DHL no longer rejects them.
 * Fix: "Send Customer Email" now follows each order's consent: clicking Update no longer stops DHL's shipment notification emails, and without the customer's confirmation, or with "Do not send", the customer's email is left out of the label request ("Do not send" for the phone too).
 * Tweak: WooCommerce 11.4 compatibility.
+* Tweak: Deutsche Post Internetmarke switches to the new Deutsche Post prices and products (PPL 61) on 1 January 2027 and keeps the current prices until then.
+* Add: Deutsche Post Internetmarke now offers Standardbrief and Standardbrief Intern. GK, with and without EINSCHREIBEN.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
