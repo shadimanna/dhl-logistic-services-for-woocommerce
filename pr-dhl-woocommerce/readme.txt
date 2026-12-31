@@ -123,6 +123,7 @@ More detailed instructions on how to set up your store and configure it are cons
 * Fix: The first DHL transfer day used for the delivery day lookup skips German public holidays again; the built-in holiday list ended in 2024.
 * Fix: When "Create label on order status" cannot create the label, the order gets a private note with DHL's reason, also written to the DHL log when Debug Log is on.
 * Fix: Deutsche Post Internetmarke: "Retrieve document" now gets a paid stamp whose PDF did not download, without a second charge, instead of failing with unknownShopOrderId. For a stamp bought with an earlier version that Deutsche Post cannot find, it says to download it from the Portokasse.
+* Fix: The order received page and order emails show the DHL drop-off choice as "Location" or "Neighbor", as in the checkout, and the delivery day in the shop's date format.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.

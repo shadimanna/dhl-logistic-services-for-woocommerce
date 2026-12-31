@@ -62,6 +62,25 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 			add_filter( 'pr_shipping_dhl_label_args', array( $this, 'override_item_desc_pr_shipping_dhl_label_args' ), 20, 2 );
 		}
 
+		/**
+		 * Delivery Day options for the order screen, keyed by the Y-m-d day and labelled in the shop's date format.
+		 *
+		 * @param array $preferred_days The days from the DHL day lookup, keyed by day.
+		 *
+		 * @return array
+		 *
+		 * @since 4.1.3
+		 */
+		protected function get_preferred_day_options( array $preferred_days ) {
+			$options = array();
+
+			foreach ( array_keys( $preferred_days ) as $day ) {
+				$options[ $day ] = PR_DHL_Front_End_Paket::format_preferred_day( $day );
+			}
+
+			return $options;
+		}
+
 		public function additional_meta_box_fields( $order_id, $is_disabled, $dhl_label_items, $dhl_obj ) {
 
 			$order             = wc_get_order( $order_id );
@@ -217,9 +236,7 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 					$preferred_day_time = PR_DHL()->get_dhl_preferred_day_time( $shipping_address['postcode'] );
 
 					if ( $preferred_day_time ) {
-						$preferred_days = $preferred_day_time['preferred_day'];
-						$preferred_days = array_keys( $preferred_days );
-						$preferred_days = array_combine( $preferred_days, $preferred_days );
+						$preferred_days = $this->get_preferred_day_options( $preferred_day_time['preferred_day'] );
 					}
 				} catch ( Exception $e ) {
 					// catch exception
