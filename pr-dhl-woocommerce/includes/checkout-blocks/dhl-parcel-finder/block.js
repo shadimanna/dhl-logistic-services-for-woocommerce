@@ -62,9 +62,14 @@ export const Block = ({checkoutExtensionData}) => {
         isPageLoaded && (shippingAddress.country === 'DE') &&
         prDhlGlobals.dhlSettings.display_google_maps;
 
+    // The server only registers the search action while at least one location type is enabled.
+    const isParcelFinderEnabled = prDhlGlobals.dhlSettings.display_packstation
+        || prDhlGlobals.dhlSettings.display_parcelshop
+        || prDhlGlobals.dhlSettings.display_post_office;
+
     // Fetch parcel shops when shippingAddress changes and is available
     useEffect(() => {
-        if (!shippingAddress || !shippingAddress.country || !shippingAddress.postcode) {
+        if (!isParcelFinderEnabled || !shippingAddress || !shippingAddress.country || !shippingAddress.postcode) {
             return;
         }
 
@@ -91,7 +96,7 @@ export const Block = ({checkoutExtensionData}) => {
             .catch(() => {
                 setParcelShops([]);
             });
-    }, [shippingAddress, isPackstation, isBranch]);
+    }, [shippingAddress, isPackstation, isBranch, isParcelFinderEnabled]);
 
     // Update shipping address when user selects a drop-off point
     useEffect(() => {

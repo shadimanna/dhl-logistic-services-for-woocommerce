@@ -111,6 +111,7 @@ More detailed instructions on how to set up your store and configure it are cons
 * Tweak: Show the German DHL business customer registration link to admins who use WordPress in German.
 * Tweak: Complete and correct the German translation.
 * Tweak: Add tutorial videos to the plugin description.
+* Fix: The checkout no longer sends parcel shop searches while Packstation, Parcelshop and Post Office are disabled.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
