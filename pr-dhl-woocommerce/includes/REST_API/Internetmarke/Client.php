@@ -45,7 +45,7 @@ class Client extends API_Client {
 	 * WITHOUT charging the Portokasse again, so it is the safe way to recover a document
 	 * whose original link was lost or has expired after a successful purchase.
 	 *
-	 * @param  string $shop_order_id The shopOrderId sent during checkout.
+	 * @param  string $shop_order_id The shopOrderId Deutsche Post returned at checkout.
 	 * @return object                Decoded CheckoutShoppingCartPDFResponse (link, shoppingCart, walletBallance).
 	 * @throws Exception             On non-2xx HTTP status.
 	 */

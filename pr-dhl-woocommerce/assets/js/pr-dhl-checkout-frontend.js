@@ -274,7 +274,8 @@ jQuery( document ).ready( function ( $ ) {
 			}
 
 			let address_type = $( '.woocommerce-checkout #shipping_dhl_address_type' ).val() || $('.woocommerce-checkout #shipping-pr-dhl-address_type').val();
-			if ( 'normal' === address_type ) {
+			// Without an address type field the parcel finder is disabled, so there is nothing to search for.
+			if ( undefined === address_type || 'normal' === address_type ) {
 				return;
 			}
 

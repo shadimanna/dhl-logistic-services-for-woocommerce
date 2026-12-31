@@ -41,9 +41,12 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 				'pr_dhl_preferred_neighbour_address' => esc_html__( 'Preferred Neighbor Address', 'dhl-for-woocommerce' ),
 			);
 
+			// The classic checkout saves preferred_location / preferred_neighbor, the block checkout location / neighbor.
 			$this->preferred_location_neighbor = array(
 				'preferred_location' => esc_html__( 'Location', 'dhl-for-woocommerce' ),
 				'preferred_neighbor' => esc_html__( 'Neighbor', 'dhl-for-woocommerce' ),
+				'location'           => esc_html__( 'Location', 'dhl-for-woocommerce' ),
+				'neighbor'           => esc_html__( 'Neighbor', 'dhl-for-woocommerce' ),
 			);
 
 			$this->cdp_service = array(
@@ -69,6 +72,7 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 				add_action( 'woocommerce_review_order_after_shipping', array( $this, 'add_preferred_fields' ) );
 				add_action( 'woocommerce_cart_calculate_fees', array( $this, 'add_cart_fees' ) );
 				add_action( 'woocommerce_checkout_process', array( $this, 'verify_preferred_services_fields' ) );
+				add_action( 'woocommerce_checkout_process', array( $this, 'validate_preferred_day' ) );
 				add_action( 'woocommerce_checkout_order_processed', array( $this, 'process_dhl_preferred_fields' ), 10, 2 );
 				add_filter( 'woocommerce_get_order_item_totals', array( $this, 'display_dhl_preferred_free_services_values' ), 10, 2 );
 			}
@@ -488,6 +492,22 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 			}
 		}
 
+		/**
+		 * Refuses a classic checkout that posts a Sunday, a German public holiday or anything that is
+		 * not a real Y-m-d date as the delivery day.
+		 *
+		 * @since 4.1.3
+		 *
+		 * @throws Exception When the posted day must not be booked.
+		 */
+		public function validate_preferred_day() {
+			$day = ! empty( $_POST['pr_dhl_preferred_day'] ) ? wc_clean( wp_unslash( $_POST['pr_dhl_preferred_day'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verifies the checkout nonce.
+
+			if ( '' !== $day && ! PR_DHL_API_Paket::is_bookable_preferred_day( $day ) ) {
+				throw new Exception( esc_html__( 'The selected delivery day is not available. Please choose another day.', 'dhl-for-woocommerce' ) );
+			}
+		}
+
 		public function verify_preferred_services_fields() {
 			// save the posted preferences to the order so can be used when generating label
 			$dhl_label_options = array();
@@ -582,11 +602,7 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 						// NEED TO PLACE THESE ROWS BEFORE THE PAYMENT METHOD
 						$new_rows[ $key ]['label'] = $value . ':';
 
-						if ( isset( $this->preferred_location_neighbor[ $dhl_label_options[ $key ] ] ) ) {
-							$new_rows[ $key ]['value'] = $this->preferred_location_neighbor[ $dhl_label_options[ $key ] ];
-						} else {
-							$new_rows[ $key ]['value'] = $dhl_label_options[ $key ];
-						}
+						$new_rows[ $key ]['value'] = $this->get_preferred_service_display_value( $key, $dhl_label_options[ $key ] );
 					}
 				}
 				if ( ! empty( $new_rows ) ) {
@@ -606,6 +622,53 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 			}
 
 			return $total_rows;
+		}
+
+		/**
+		 * The text shown to the customer for a saved preferred service value.
+		 *
+		 * @param string $key   The preferred service key, such as pr_dhl_preferred_day.
+		 * @param string $value The value saved on the order.
+		 *
+		 * @return string
+		 *
+		 * @since 4.1.3
+		 */
+		protected function get_preferred_service_display_value( $key, $value ) {
+			if ( 'pr_dhl_preferred_location_neighbor' === $key && isset( $this->preferred_location_neighbor[ $value ] ) ) {
+				return $this->preferred_location_neighbor[ $value ];
+			}
+
+			if ( 'pr_dhl_preferred_day' === $key ) {
+				return self::format_preferred_day( $value );
+			}
+
+			return $value;
+		}
+
+		/**
+		 * A saved delivery day (Y-m-d) in the shop's date format.
+		 *
+		 * @param string $day The saved delivery day.
+		 *
+		 * @return string The formatted day, or the value as saved when it is not a Y-m-d date.
+		 *
+		 * @since 4.1.3
+		 */
+		public static function format_preferred_day( $day ) {
+			if ( ! is_string( $day ) ) {
+				return $day;
+			}
+
+			// A calendar day without a time: parse and format it in UTC so it never shifts to another day.
+			$utc  = new DateTimeZone( 'UTC' );
+			$date = DateTime::createFromFormat( '!Y-m-d', $day, $utc );
+
+			if ( ! $date || $date->format( 'Y-m-d' ) !== $day ) {
+				return $day;
+			}
+
+			return wp_date( wc_date_format(), $date->getTimestamp(), $utc );
 		}
 
 		private function array_insert( &$array, $position, $insert_array ) {
@@ -928,20 +991,25 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 			}
 		}
 
+		/**
+		 * Saves the customer's answer to the shipment notification checkbox on the order: 'yes' when ticked,
+		 * 'no' when left unticked. Nothing is saved when the checkbox was not shown (an address outside
+		 * Germany), so the order falls back to the setting, which under "Customer confirmation" does not send.
+		 *
+		 * @param int   $order_id Order ID.
+		 * @param array $posted   Posted checkout data.
+		 *
+		 * @return void
+		 */
 		public function process_email_notification_fields( $order_id, $posted ) {
-
-			$dhl_label_items = PR_DHL()->get_pr_dhl_wc_order()->get_dhl_label_items( $order_id );
-
-			if ( isset( $_POST['pr_dhl_email_notification'] ) ) {
-
-				if ( ! is_array( $dhl_label_items ) ) {
-					$dhl_label_items = array();
-				}
-
-				$dhl_label_items['pr_dhl_email_notification'] = $_POST['pr_dhl_email_notification'];
-				PR_DHL()->get_pr_dhl_wc_order()->save_dhl_label_items( $order_id, $dhl_label_items );
-
+			if ( ! $this->validate_is_german_customer() ) {
+				return;
 			}
+
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verified the checkout nonce.
+			$ticked = isset( $_POST['pr_dhl_email_notification'] ) && in_array( wc_clean( wp_unslash( $_POST['pr_dhl_email_notification'] ) ), array( '1', 'yes' ), true );
+
+			PR_DHL()->get_pr_dhl_wc_order()->save_dhl_label_items( $order_id, array( 'pr_dhl_email_notification' => $ticked ? 'yes' : 'no' ) );
 		}
 
 		/*

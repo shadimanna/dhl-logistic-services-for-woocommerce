@@ -1,13 +1,13 @@
 === DHL Shipping Germany for WooCommerce ===
 Contributors: DHL, shadim, utzfu
 Tags: DPDHL, DHL, DHL eCommerce, DHL Paket Germany, Shipping
-Stable tag: 4.1.2
+Stable tag: 4.1.3
 Requires Plugins: woocommerce
 Requires PHP: 7.4
 Requires at least: 6.8
 Tested up to: 7.1
 WC requires at least: 10.7
-WC tested up to: 11.1
+WC tested up to: 11.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -58,14 +58,63 @@ Based on your sender country and shipping preference, different access credentia
 ...for **Deutsche Post International**: you need your customer account number (EKP) and API credentials.
 
 
+== Tutorial videos ==
+
+These short videos show the plugin in use. They are in German, with subtitles.
+
+**1. First-time setup**
+
+https://www.youtube.com/watch?v=JChnCENWUlw
+
+**2. Settings**
+
+https://www.youtube.com/watch?v=hEbuYmN7ohg
+
+**3. Creating a label**
+
+https://www.youtube.com/watch?v=QwMpDJMxR7U
+
+**4. Checkout options**
+
+https://www.youtube.com/watch?v=nbeKuhGNH0g
+
+**5. Bulk labels**
+
+https://www.youtube.com/watch?v=LmE3GvKS07A
+
 == Support ==
 
 More detailed instructions on how to set up your store and configure it are consolidated on on the page [here](https://github.com/shadimanna/dhl-logistic-services-for-woocommerce/wiki/Documentation)
 
 == Additional Information ==
 * A “Google Maps API Key” is required if you wish to display DHL locations on a map for your customers.
+* Building the plugin from source needs Node.js 24.15 or later (see `.nvmrc`).
 
 == Changelog ==
+
+= 4.1.3 (2026-12-31) =
+* Add: Deutsche Post Internetmarke: Standardbrief and Standardbrief Intern. GK, with and without EINSCHREIBEN.
+* Fix: Label actions now check user permissions.
+* Fix: Clicking Generate Label twice, or in two tabs, no longer creates and charges a second DHL label.
+* Fix: When DHL can't cancel a shipment, Delete Label keeps the label on the order and shows DHL's error instead of removing it.
+* Fix: Multi-package international labels: each package now declares only its own items in the customs declaration, so DHL no longer rejects them.
+* Fix: "Send Customer Email" now follows each order's consent, and clicking Update on an order no longer turns off DHL's shipment emails.
+* Fix: The checkout no longer searches for parcel shops while Packstation, Parcelshop and Post Office are disabled.
+* Fix: The block checkout no longer shows the Preferred Delivery box while its services are disabled.
+* Fix: The delivery day picker showed and booked each day one day early; it now uses the day DHL returns.
+* Fix: The delivery day picker no longer offers Sundays or German public holidays, and if one is saved on an order the label is created without it.
+* Fix: The first transfer day sent to DHL skips German public holidays again (the built-in list ended in 2024).
+* Fix: Bulk label creation no longer fails on orders whose delivery day has passed.
+* Fix: When "Create label on order status" can't create the label, the order gets a private note with DHL's reason.
+* Fix: Deutsche Post Internetmarke: "Retrieve document" now gets a paid stamp whose PDF didn't download, without charging again.
+* Fix: The order received page and emails show the drop-off choice as "Location" or "Neighbor" and the delivery day in the shop's date format.
+* Fix: The tracking note on multi-package labels without return labels no longer ends with an empty "Return Label Number:".
+* Fix: The Shipper Address settings description shows a line break instead of a literal "<br/>".
+* Tweak: Deutsche Post Internetmarke switches to the new prices and products (PPL 61) on 1 January 2027 and keeps the current prices until then.
+* Tweak: WooCommerce 11.4 compatibility.
+* Tweak: Show the German DHL business customer registration link to admins using WordPress in German.
+* Tweak: Complete and correct the German translation.
+* Tweak: Add tutorial videos to the plugin description.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.

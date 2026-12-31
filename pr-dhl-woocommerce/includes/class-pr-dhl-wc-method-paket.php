@@ -21,14 +21,16 @@ if ( ! class_exists( 'PR_DHL_WC_Method_Paket' ) ) :
 
 		/**
 		 * Init and hook in the integration.
+		 *
+		 * @param int $instance_id Shipping method instance ID.
 		 */
 		public function __construct( $instance_id = 0 ) {
 			$this->id           = 'pr_dhl_paket';
 			$this->instance_id  = absint( $instance_id );
 			$this->method_title = esc_html__( 'DHL Paket', 'dhl-for-woocommerce' );
 
-			/* translators: %s: link to request a quote for becoming a DHL business customer */
-			$this->method_description = sprintf( esc_html__( 'Below you will find all functions for controlling, preparing and processing your shipment with DHL Paket. Prerequisite is a valid DHL business customer contract. If you are not yet a DHL business customer, you can request a quote %1$shere%2$s.', 'dhl-for-woocommerce' ), '<a href="https://www.dhl.de/en/geschaeftskunden/paket/kunde-werden/angebot-dhl-geschaeftskunden-online/onlinevertrag.html?source=woocommerce" target="_blank">', '</a>' );
+			/* translators: %1$s: opening tag of the link to request a DHL business customer quote, %2$s: closing link tag */
+			$this->method_description = sprintf( esc_html__( 'Below you will find all functions for controlling, preparing and processing your shipment with DHL Paket. Prerequisite is a valid DHL business customer contract. If you are not yet a DHL business customer, you can request a quote %1$shere%2$s.', 'dhl-for-woocommerce' ), '<a href="' . esc_url( PR_DHL()->get_business_registration_link() ) . '" target="_blank" rel="noopener noreferrer">', '</a>' );
 
 			$this->init();
 		}
@@ -377,7 +379,7 @@ if ( ! class_exists( 'PR_DHL_WC_Method_Paket' ) ) :
 				'dhl_email_notification'            => array(
 					'title'       => esc_html__( 'Send Customer Email', 'dhl-for-woocommerce' ),
 					'type'        => 'select',
-					'description' => esc_html__( 'Please select whether to send the customer\'s email to DHL or not. "Customer Confirmation" displays a confirmation on the checkout page and "Confirmed via terms & condition" assumes confirmation via the website terms & conditions.', 'dhl-for-woocommerce' ),
+					'description' => esc_html__( 'Please select whether to send the customer\'s email to DHL or not. "Customer Confirmation" displays a confirmation on the checkout page and "Confirmed via terms & condition" assumes confirmation via the website terms & conditions.', 'dhl-for-woocommerce' ) . ' ' . esc_html__( 'The block checkout has no confirmation checkbox, and the classic checkout shows it only for German addresses, so with "Customer confirmation" those orders do not send the email address. Post Office addresses without a Post Number always send the email address, because DHL requires one of the two.', 'dhl-for-woocommerce' ),
 					'options'     => array(
 						'no'        => esc_html__( 'Do not send', 'dhl-for-woocommerce' ),
 						'yes'       => esc_html__( 'Customer confirmation', 'dhl-for-woocommerce' ),
@@ -579,8 +581,8 @@ if ( ! class_exists( 'PR_DHL_WC_Method_Paket' ) ) :
 					'description' => esc_html__( 'Select whether to add an absolute weight amount or percentage amount to the total product weight.', 'dhl-for-woocommerce' ),
 					'desc_tip'    => true,
 					'options'     => array(
-						'absolute'   => 'Absolute',
-						'percentage' => 'Percentage',
+						'absolute'   => esc_html__( 'Absolute', 'dhl-for-woocommerce' ),
+						'percentage' => esc_html__( 'Percentage', 'dhl-for-woocommerce' ),
 					),
 					'class'       => 'wc-enhanced-select',
 				),
@@ -613,15 +615,15 @@ if ( ! class_exists( 'PR_DHL_WC_Method_Paket' ) ) :
 					'desc_tip'    => true,
 					'options'     => array(
 						'A4'             => 'A4',
-						'910-300-700'    => 'Laser printer 105 x 205 mm',
-						'910-300-700-oZ' => 'Laser printer 105 x 205 mm (no info)',
-						'910-300-600'    => 'Thermo printer 103 x 199 mm',
-						'910-300-610'    => 'Thermo printer 103 x 202 mm',
-						'910-300-710'    => 'Laser printer 105 x 208 mm',
-						'910-300-410'    => 'Laser printer 103 x 150 mm',
-						'910-300-300'    => 'Laser printer 105 x 148 mm',
-						'910-300-300-oZ' => 'Laser printer 105 x 148 mm (without additional labels)',
-						'100x70mm'       => '100 x 70 mm (only for  Kleinpaket)',
+						'910-300-700'    => esc_html__( 'Laser printer 105 x 205 mm', 'dhl-for-woocommerce' ),
+						'910-300-700-oZ' => esc_html__( 'Laser printer 105 x 205 mm (no info)', 'dhl-for-woocommerce' ),
+						'910-300-600'    => esc_html__( 'Thermo printer 103 x 199 mm', 'dhl-for-woocommerce' ),
+						'910-300-610'    => esc_html__( 'Thermo printer 103 x 202 mm', 'dhl-for-woocommerce' ),
+						'910-300-710'    => esc_html__( 'Laser printer 105 x 208 mm', 'dhl-for-woocommerce' ),
+						'910-300-410'    => esc_html__( 'Laser printer 103 x 150 mm', 'dhl-for-woocommerce' ),
+						'910-300-300'    => esc_html__( 'Laser printer 105 x 148 mm', 'dhl-for-woocommerce' ),
+						'910-300-300-oZ' => esc_html__( 'Laser printer 105 x 148 mm (without additional labels)', 'dhl-for-woocommerce' ),
+						'100x70mm'       => esc_html__( '100 x 70 mm (only for Kleinpaket)', 'dhl-for-woocommerce' ),
 					),
 					'default'     => '910-300-700',
 					'class'       => 'wc-enhanced-select',
@@ -703,8 +705,8 @@ if ( ! class_exists( 'PR_DHL_WC_Method_Paket' ) ) :
 					'description' => esc_html__( 'Select language of the tracking link page.', 'dhl-for-woocommerce' ),
 					'desc_tip'    => true,
 					'options'     => array(
-						'de' => 'German',
-						'en' => 'English',
+						'de' => esc_html__( 'German', 'dhl-for-woocommerce' ),
+						'en' => esc_html__( 'English', 'dhl-for-woocommerce' ),
 					),
 					'class'       => 'wc-enhanced-select',
 					'default'     => 'de',
@@ -926,7 +928,7 @@ if ( ! class_exists( 'PR_DHL_WC_Method_Paket' ) ) :
 				'dhl_shipper'                        => array(
 					'title'       => esc_html__( 'Shipper Address / Pickup Request Address', 'dhl-for-woocommerce' ),
 					'type'        => 'title',
-					'description' => esc_html__( 'Enter Shipper Address. This address is also used for Pickup Requests.<br/>Note: For pickup requests to be accepted, this address must match a pickup address saved to your DHL Portal.', 'dhl-for-woocommerce' ),
+					'description' => wp_kses_post( __( 'Enter Shipper Address. This address is also used for Pickup Requests.<br/>Note: For pickup requests to be accepted, this address must match a pickup address saved to your DHL Portal.', 'dhl-for-woocommerce' ) ),
 				),
 				'dhl_shipper_name'                   => array(
 					'title'       => esc_html__( 'Name', 'dhl-for-woocommerce' ),

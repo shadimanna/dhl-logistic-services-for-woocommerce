@@ -62,6 +62,25 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 			add_filter( 'pr_shipping_dhl_label_args', array( $this, 'override_item_desc_pr_shipping_dhl_label_args' ), 20, 2 );
 		}
 
+		/**
+		 * Delivery Day options for the order screen, keyed by the Y-m-d day and labelled in the shop's date format.
+		 *
+		 * @param array $preferred_days The days from the DHL day lookup, keyed by day.
+		 *
+		 * @return array
+		 *
+		 * @since 4.1.3
+		 */
+		protected function get_preferred_day_options( array $preferred_days ) {
+			$options = array();
+
+			foreach ( array_keys( $preferred_days ) as $day ) {
+				$options[ $day ] = PR_DHL_Front_End_Paket::format_preferred_day( $day );
+			}
+
+			return $options;
+		}
+
 		public function additional_meta_box_fields( $order_id, $is_disabled, $dhl_label_items, $dhl_obj ) {
 
 			$order             = wc_get_order( $order_id );
@@ -217,15 +236,20 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 					$preferred_day_time = PR_DHL()->get_dhl_preferred_day_time( $shipping_address['postcode'] );
 
 					if ( $preferred_day_time ) {
-						$preferred_days = $preferred_day_time['preferred_day'];
-						$preferred_days = array_keys( $preferred_days );
-						$preferred_days = array_combine( $preferred_days, $preferred_days );
+						$preferred_days = $this->get_preferred_day_options( $preferred_day_time['preferred_day'] );
 					}
 				} catch ( Exception $e ) {
 					// catch exception
 				}
 
 				$preferred_days[0] = esc_html__( 'none', 'dhl-for-woocommerce' );
+
+				// Keep a saved Sunday or public holiday (offered before 4.1.3), so saving the order does not silently replace it.
+				$saved_day = isset( $dhl_label_items['pr_dhl_preferred_day'] ) ? $dhl_label_items['pr_dhl_preferred_day'] : '';
+				if ( ! empty( $saved_day ) && ! isset( $preferred_days[ $saved_day ] ) && ! PR_DHL_API_Paket::is_bookable_preferred_day( $saved_day ) ) {
+					/* translators: %s: delivery day saved on the order (Y-m-d). */
+					$preferred_days[ $saved_day ] = sprintf( esc_html__( '%s (not available)', 'dhl-for-woocommerce' ), $saved_day );
+				}
 
 				echo '<div class="shipment-dhl-row-container shipment-dhl-row-delivery-options">';
 				echo '<div class="shipment-dhl-icon-container"><span class="shipment-dhl-icon shipment-dhl-icon-delivery-options"></span> ' . esc_html__( 'Delivery Options', 'dhl-for-woocommerce' ) . '</div>';
@@ -607,6 +631,14 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 			}
 		}
 
+		/**
+		 * Outputs the order meta box fields shared by domestic and cross-border shipments.
+		 *
+		 * @param array  $dhl_label_items The order's saved DHL label items.
+		 * @param string $is_disabled     'disabled' once the label exists, otherwise empty.
+		 *
+		 * @return void
+		 */
 		public function crossborder_and_domestic_fields( $dhl_label_items, $is_disabled ) {
 
 			woocommerce_wp_hidden_input(
@@ -616,16 +648,6 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 					'placeholder' => '',
 					'description' => '',
 					'value'       => $this->is_cdp_delivery( $dhl_label_items ) ? 'yes' : 'no',
-				)
-			);
-
-			woocommerce_wp_hidden_input(
-				array(
-					'id'          => 'pr_dhl_email_notification',
-					'label'       => esc_html__( 'Email Notification:', 'dhl-for-woocommerce' ),
-					'placeholder' => '',
-					'description' => '',
-					'value'       => isset( $dhl_label_items['pr_dhl_email_notification'] ) ? $dhl_label_items['pr_dhl_email_notification'] : false,
 				)
 			);
 
@@ -816,9 +838,40 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 		}
 
 		/**
-		 * Order Tracking Save
+		 * The delivery day to send to DHL. A Sunday or German public holiday (offered before 4.1.3,
+		 * and refused by DHL on the label) or a value that is not a date is removed from the order
+		 * with a single note, so it is never sent and the merchant can follow up on a paid delivery
+		 * day fee.
 		 *
-		 * Function for saving tracking items
+		 * @since 4.1.3
+		 *
+		 * @param WC_Order $order         The order.
+		 * @param string   $preferred_day The saved delivery day.
+		 *
+		 * @return string The day, or '' when it was removed.
+		 */
+		protected function get_bookable_preferred_day( $order, $preferred_day ) {
+			if ( PR_DHL_API_Paket::is_bookable_preferred_day( $preferred_day ) ) {
+				return $preferred_day;
+			}
+
+			$this->save_dhl_label_items( $order->get_id(), array( 'pr_dhl_preferred_day' => '' ) );
+
+			$order->add_order_note(
+				sprintf(
+					/* translators: %s: delivery day saved on the order (Y-m-d). */
+					esc_html__( 'The DHL delivery day %s was removed from this order because DHL does not deliver on that day. DHL labels for this order are created without a delivery day; the customer may have paid the delivery day fee.', 'dhl-for-woocommerce' ),
+					esc_html( (string) $preferred_day )
+				)
+			);
+
+			return '';
+		}
+
+		/**
+		 * IDs of the order meta box fields that are saved with the order and copied into the label request.
+		 *
+		 * @return array
 		 */
 		public function get_additional_meta_ids() {
 			return array(
@@ -833,7 +886,6 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 				'pr_dhl_preferred_neighbor',
 				'pr_dhl_duties',
 				'pr_dhl_age_visual',
-				'pr_dhl_email_notification',
 				'pr_dhl_additional_insurance',
 				'pr_dhl_personally',
 				'pr_dhl_no_neighbor',
@@ -979,6 +1031,14 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 			return $desc_text;
 		}
 
+		/**
+		 * Adds the DHL Paket settings and the order's services to the label request.
+		 *
+		 * @param int   $order_id        Order ID.
+		 * @param array $dhl_label_items The order's saved DHL label items.
+		 *
+		 * @return array
+		 */
 		protected function get_label_args_settings( $order_id, $dhl_label_items ) {
 
 			$order            = wc_get_order( $order_id );
@@ -1003,9 +1063,20 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 				}
 			}
 
+			$args['order_details']['email_notification'] = $this->can_send_customer_email( $dhl_label_items ) ? 'yes' : 'no';
+
+			// A delivery day saved at checkout that has since passed is shown as "none" on the order screen, and DHL rejects it.
+			if ( ! empty( $args['order_details']['preferred_day'] ) && $args['order_details']['preferred_day'] < current_time( 'Y-m-d' ) ) {
+				$args['order_details']['preferred_day'] = '';
+			}
+
 			// Bulk and status-change labels never render the order screen, which is where the invoice number gets its default.
 			if ( empty( $args['order_details']['invoice_num'] ) ) {
 				$args['order_details']['invoice_num'] = (string) $order_id;
+			}
+
+			if ( ! empty( $args['order_details']['preferred_day'] ) ) {
+				$args['order_details']['preferred_day'] = $this->get_bookable_preferred_day( $order, $args['order_details']['preferred_day'] );
 			}
 
 			// if ( $this->is_crossborder_shipment( $order_id ) ) {
@@ -1159,6 +1230,37 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 			return $args;
 		}
 
+		/**
+		 * Whether the customer's email may be sent to DHL for the shipment notification ("Send Customer Email").
+		 *
+		 * "Do not send" always wins. Otherwise the order's saved answer decides: 'yes' (or '1', saved by orders
+		 * placed before 4.1.3) or 'no'. An empty or missing answer falls back to the setting, and only
+		 * "Confirmed via terms & conditions" sends then.
+		 *
+		 * @param array $dhl_label_items The order's saved DHL label items.
+		 *
+		 * @return bool
+		 */
+		protected function can_send_customer_email( $dhl_label_items ) {
+			$setting = isset( $this->shipping_dhl_settings['dhl_email_notification'] ) ? $this->shipping_dhl_settings['dhl_email_notification'] : '';
+
+			if ( 'no' === $setting ) {
+				return false;
+			}
+
+			$order_value = isset( $dhl_label_items['pr_dhl_email_notification'] ) ? $dhl_label_items['pr_dhl_email_notification'] : '';
+
+			if ( in_array( $order_value, array( '1', 'yes' ), true ) ) {
+				return true;
+			}
+
+			if ( 'no' === $order_value ) {
+				return false;
+			}
+
+			return 'sendviatc' === $setting;
+		}
+
 		protected function get_default_dhl_rounting_email( $order_id ) {
 			$order           = wc_get_order( $order_id );
 			$billing_address = $order->get_address();
@@ -1302,12 +1404,108 @@ if ( ! class_exists( 'PR_DHL_WC_Order_Paket' ) ) :
 			return $attachments;
 		}
 
+		/**
+		 * Create the DHL label when the order reaches the status set in "Create label on order status",
+		 * and add a private order note with the reason when it cannot be created.
+		 *
+		 * @param int      $order_id    The order ID.
+		 * @param string   $status_from The previous order status.
+		 * @param string   $status_to   The new order status.
+		 * @param WC_Order $order       The order.
+		 */
 		public function create_label_on_status_changed( $order_id, $status_from, $status_to, $order ) {
 
 			$status_setting = str_replace( 'wc-', '', $this->shipping_dhl_settings['dhl_create_label_on_status'] );
-			if ( $status_setting == $status_to ) {
-				$this->process_bulk_actions( 'pr_dhl_create_labels', array( $order_id ) );
+			if ( $status_setting !== $status_to ) {
+				return;
 			}
+
+			$order = $order instanceof WC_Order ? $order : wc_get_order( $order_id );
+
+			try {
+				$messages = $this->process_bulk_actions( 'pr_dhl_create_labels', array( $order_id ) );
+
+				if ( ! empty( $this->get_dhl_label_tracking( $order_id ) ) || ! $order ) {
+					return;
+				}
+
+				$reason = $this->get_auto_label_failure_reason( $order, (array) $messages );
+			} catch ( Exception $e ) {
+				if ( ! $order ) {
+					return;
+				}
+
+				$reason = $this->get_plain_text_reason( $e->getMessage() );
+			}
+
+			if ( '' === $reason ) {
+				$reason = __( 'DHL did not return a reason. Create the label from the order to see the error.', 'dhl-for-woocommerce' );
+			}
+
+			$order->add_order_note(
+				/* translators: %s is the reason DHL gave for not creating the label */
+				sprintf( __( 'DHL label could not be created automatically: %s', 'dhl-for-woocommerce' ), $reason )
+			);
+
+			PR_DHL()->log_msg( sprintf( 'Automatic DHL label for order #%1$d could not be created: %2$s', $order_id, $reason ) );
+		}
+
+		/**
+		 * Find the order's own errors among the label creation messages, without the "Order #X: " prefix.
+		 *
+		 * The prefix is built the way process_bulk_actions() builds it: escaped for a single label, or
+		 * filtered through wp_kses_post() for a batch.
+		 *
+		 * @since [*next-version*]
+		 *
+		 * @param WC_Order $order    The order the label was created for.
+		 * @param array    $messages The messages returned by process_bulk_actions().
+		 *
+		 * @return string The reason the label was not created, or an empty string when none was given.
+		 */
+		protected function get_auto_label_failure_reason( $order, $messages ) {
+			$order_number = $order->get_order_number();
+			$prefixes     = array_unique(
+				array(
+					/* translators: %1$s is the order number, %2$s is the error message */
+					sprintf( esc_html__( 'Order #%1$s: %2$s', 'dhl-for-woocommerce' ), esc_html( $order_number ), '' ),
+					/* translators: %1$s is the order number, %2$s is the error message */
+					wp_kses_post( sprintf( __( 'Order #%1$s: %2$s', 'dhl-for-woocommerce' ), $order_number, '' ) ),
+				)
+			);
+			/* translators: %s is the order number */
+			$no_reason = sprintf( esc_html__( 'Order #%s: DHL label could not be created.', 'dhl-for-woocommerce' ), esc_html( $order_number ) );
+			$errors    = array();
+
+			foreach ( $messages as $message ) {
+				if ( ! isset( $message['type'], $message['message'] ) || 'error' !== $message['type'] || $no_reason === $message['message'] ) {
+					continue;
+				}
+
+				foreach ( $prefixes as $prefix ) {
+					if ( '' !== $prefix && 0 === strpos( $message['message'], $prefix ) ) {
+						$errors[] = $this->get_plain_text_reason( substr( $message['message'], strlen( $prefix ) ) );
+						break;
+					}
+				}
+			}
+
+			return implode( ' ', array_filter( $errors ) );
+		}
+
+		/**
+		 * Turn a DHL error message, which may hold HTML and entities, into one line of plain text.
+		 *
+		 * @since [*next-version*]
+		 *
+		 * @param string $message The error message.
+		 *
+		 * @return string
+		 */
+		protected function get_plain_text_reason( $message ) {
+			$message = wp_strip_all_tags( str_replace( '<', ' <', (string) $message ) );
+
+			return trim( preg_replace( '/\s+/', ' ', html_entity_decode( $message, ENT_QUOTES, 'UTF-8' ) ) );
 		}
 
 		protected function get_tracking_link( $order_id ) {

@@ -9,13 +9,13 @@
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: dhl-for-woocommerce
  * Domain Path: /lang
- * Version: 4.1.2
+ * Version: 4.1.3
  * Requires Plugins: woocommerce
  * Requires PHP: 7.4
  * Requires at least: 6.8
  * Tested up to: 7.1
  * WC requires at least: 10.7
- * WC tested up to: 11.1
+ * WC tested up to: 11.4
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -46,7 +46,7 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 		 *
 		 * @var string
 		 */
-		private $version = '4.1.2';
+		private $version = '4.1.3';
 
 		/**
 		 * Instance to call certain functions globally within the plugin
@@ -196,6 +196,8 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 
 			$this->define( 'DHL_ENGLISH_REGISTRATION_LINK', 'https://www.dhl.de/en/privatkunden/kundenkonto/registrierung.html' );
 			$this->define( 'DHL_GERMAN_REGISTRATION_LINK', 'https://www.dhl.de/de/privatkunden/kundenkonto/registrierung.html' );
+			$this->define( 'PR_DHL_PAKET_BUSINESS_REGISTRATION_LINK_EN', 'https://www.dhl.de/en/geschaeftskunden/paket/kunde-werden/angebot-dhl-geschaeftskunden-online/onlinevertrag.html?source=woocommerce' );
+			$this->define( 'PR_DHL_PAKET_BUSINESS_REGISTRATION_LINK_DE', 'https://www.dhl.de/de/geschaeftskunden/paket/kunde-werden/angebot-dhl-geschaeftskunden-online/onlinevertrag.html?source=woocommerce' );
 
 		}
 
@@ -543,6 +545,21 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 			return apply_filters( 'pr_shipping_dhl_base_country', $country_code['country'] );
 		}
 
+		/**
+		 * Get the DHL business customer registration link in the current user's language.
+		 *
+		 * @return string The German link for German user locales, the English link otherwise.
+		 *
+		 * @since 4.1.3
+		 */
+		public function get_business_registration_link() {
+			if ( 0 === strpos( get_user_locale(), 'de' ) ) {
+				return PR_DHL_PAKET_BUSINESS_REGISTRATION_LINK_DE;
+			}
+
+			return PR_DHL_PAKET_BUSINESS_REGISTRATION_LINK_EN;
+		}
+
 		public function get_currency_symbol() {
 			return apply_filters( 'pr_shipping_dhl_currency_symbol', get_woocommerce_currency_symbol() );
 		}
@@ -612,8 +629,28 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 			return $dhl_settings;
 		}
 
+		/**
+		 * End the AJAX request with a 403 error when the current user cannot manage WooCommerce settings.
+		 *
+		 * @return void
+		 */
+		protected function verify_settings_permission() {
+			if ( ! current_user_can( 'manage_woocommerce' ) ) {
+				wp_send_json_error(
+					array( 'message' => esc_html__( 'You do not have permission to manage the DHL settings.', 'dhl-for-woocommerce' ) ),
+					403
+				);
+			}
+		}
+
+		/**
+		 * AJAX handler that tests the connection to the DHL API with the saved credentials.
+		 *
+		 * @return void
+		 */
 		public function test_dhl_connection_callback() {
 			check_ajax_referer( 'pr-dhl-test-con', 'test_con_nonce' );
+			$this->verify_settings_permission();
 			try {
 				$shipping_dhl_settings = $this->get_shipping_dhl_settings();
 
@@ -717,8 +754,14 @@ if ( ! class_exists( 'PR_DHL_WC' ) ) :
 			wp_die();
 		}
 
+		/**
+		 * AJAX handler that loads the DHL account details and saves them to the settings.
+		 *
+		 * @return void
+		 */
 		public function dhl_get_myaccount_callback() {
 			check_ajax_referer( 'pr-dhl-myaccount', 'myaccount_nonce' );
+			$this->verify_settings_permission();
 
 			try {
 				$dhl_obj = $this->get_dhl_factory();

@@ -44,6 +44,9 @@ export const Block = ({ checkoutExtensionData }) => {
         }
     }, [isLockerOrBranch]);
 
+    // The same condition as is_preferredservice_enabled() on the server: without an enabled service there is nothing to offer.
+    const isPreferredServiceEnabled = dhlSettings?.preferred_day || dhlSettings?.preferred_location || dhlSettings?.preferred_neighbour;
+
     // Determine availability of location and neighbor options
     const locationAvailable = dhlSettings?.preferred_location;
     const neighborAvailable = dhlSettings?.preferred_neighbour;
@@ -81,6 +84,7 @@ export const Block = ({ checkoutExtensionData }) => {
         latestRequest.current++;
         // Check if shippingAddress is valid
         if (
+            !isPreferredServiceEnabled ||
             !shippingAddress ||
             shippingAddress.country !== 'DE' ||
             !shippingAddress.city ||
@@ -115,7 +119,7 @@ export const Block = ({ checkoutExtensionData }) => {
         // clear timer if user keeps typing.
         return () => clearTimeout(debounceTimer.current);
 
-    }, [shippingAddress, selectedShippingMethods, selectedPaymentMethod]);
+    }, [shippingAddress, selectedShippingMethods, selectedPaymentMethod, isPreferredServiceEnabled]);
 
     const fetchPreferredDays = (data) => {
         const requestId = ++latestRequest.current;
@@ -242,12 +246,9 @@ export const Block = ({ checkoutExtensionData }) => {
             if (key === '0' || key === 'none') {
                 weekDayNum = '-';
             } else {
-                const date = new Date(key);
-                if (isNaN(date.getTime())) {
-                    weekDayNum = '-';
-                } else {
-                    weekDayNum = date.getDate().toString();
-                }
+                // Read the day from the Y-m-d key: new Date(key) is UTC midnight, the day before in browsers west of UTC.
+                const match = /^\d{4}-\d{2}-(\d{2})$/.exec(key);
+                weekDayNum = match ? parseInt(match[1], 10).toString() : '-';
             }
             return {
                 weekDayNum,
@@ -255,6 +256,10 @@ export const Block = ({ checkoutExtensionData }) => {
                 key,
             };
         });
+    }
+
+    if (!isPreferredServiceEnabled) {
+        return null;
     }
 
     if (loading) {
