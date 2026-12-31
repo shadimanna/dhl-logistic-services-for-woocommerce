@@ -69,6 +69,7 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 				add_action( 'woocommerce_review_order_after_shipping', array( $this, 'add_preferred_fields' ) );
 				add_action( 'woocommerce_cart_calculate_fees', array( $this, 'add_cart_fees' ) );
 				add_action( 'woocommerce_checkout_process', array( $this, 'verify_preferred_services_fields' ) );
+				add_action( 'woocommerce_checkout_process', array( $this, 'validate_preferred_day' ) );
 				add_action( 'woocommerce_checkout_order_processed', array( $this, 'process_dhl_preferred_fields' ), 10, 2 );
 				add_filter( 'woocommerce_get_order_item_totals', array( $this, 'display_dhl_preferred_free_services_values' ), 10, 2 );
 			}
@@ -485,6 +486,22 @@ if ( ! class_exists( 'PR_DHL_Front_End_Paket' ) ) :
 
 			} catch ( Exception $e ) {
 				// do nothing
+			}
+		}
+
+		/**
+		 * Refuses a classic checkout that posts a Sunday, a German public holiday or anything that is
+		 * not a real Y-m-d date as the delivery day.
+		 *
+		 * @since 4.1.3
+		 *
+		 * @throws Exception When the posted day must not be booked.
+		 */
+		public function validate_preferred_day() {
+			$day = ! empty( $_POST['pr_dhl_preferred_day'] ) ? wc_clean( wp_unslash( $_POST['pr_dhl_preferred_day'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verifies the checkout nonce.
+
+			if ( '' !== $day && ! PR_DHL_API_Paket::is_bookable_preferred_day( $day ) ) {
+				throw new Exception( esc_html__( 'The selected delivery day is not available. Please choose another day.', 'dhl-for-woocommerce' ) );
 			}
 		}
 

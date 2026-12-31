@@ -110,6 +110,10 @@ More detailed instructions on how to set up your store and configure it are cons
 * Fix: The tracking note on multi-package labels without return labels no longer ends with an empty "Return Label Number:".
 * Fix: Bulk label creation no longer fails on orders whose delivery day chosen at checkout has passed; the label is created without a delivery day, as the order screen shows.
 * Fix: The Shipper Address settings description shows a line break instead of a literal "<br/>".
+* Fix: The DHL delivery day picker showed and booked each day one day early; it now shows and books the day DHL returns, in both the block and the classic checkout.
+* Fix: The DHL delivery day picker no longer offers a Sunday, and a Sunday saved on an order is no longer sent to DHL: the label is created without it and an order note says so.
+* Fix: The DHL delivery day picker no longer offers German public holidays (such as 25 and 26 December), which DHL refuses on the label, and a holiday saved on an order is no longer sent to DHL: the label is created without it and an order note says so.
+* Fix: The first DHL transfer day used for the delivery day lookup skips German public holidays again; the built-in holiday list ended in 2024.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
