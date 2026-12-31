@@ -112,6 +112,7 @@ More detailed instructions on how to set up your store and configure it are cons
 * Tweak: Complete and correct the German translation.
 * Tweak: Add tutorial videos to the plugin description.
 * Fix: The checkout no longer sends parcel shop searches while Packstation, Parcelshop and Post Office are disabled.
+* Fix: The block checkout no longer shows the DHL Preferred Delivery box, or requests its data, while Delivery Day, Preferred Location and Preferred Neighbour are disabled.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
