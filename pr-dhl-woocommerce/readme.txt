@@ -121,6 +121,7 @@ More detailed instructions on how to set up your store and configure it are cons
 * Fix: The DHL delivery day picker no longer offers a Sunday, and a Sunday saved on an order is no longer sent to DHL: the label is created without it and an order note says so.
 * Fix: The DHL delivery day picker no longer offers German public holidays (such as 25 and 26 December), which DHL refuses on the label, and a holiday saved on an order is no longer sent to DHL: the label is created without it and an order note says so.
 * Fix: The first DHL transfer day used for the delivery day lookup skips German public holidays again; the built-in holiday list ended in 2024.
+* Fix: When "Create label on order status" cannot create the label, the order gets a private note with DHL's reason, also written to the DHL log when Debug Log is on.
 
 = 4.1.2 =
 * Add: Paperless Customs for DHL Paket International to Switzerland: the commercial invoice is uploaded to DHL digitally instead of being attached to the parcel, with a per-order option and a default setting.
